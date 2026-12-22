@@ -1,0 +1,32 @@
+"""Compila y ejecuta los tests C++ (sin el runtime de PS2Recomp)."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CXX = shutil.which("clang++") or shutil.which("g++")
+
+
+@unittest.skipIf(CXX is None, "sin compilador C++")
+class CppTest(unittest.TestCase):
+    def _run(self, test_src, *srcs):
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, "t")
+            cmd = [CXX, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", os.path.join(ROOT, "recomp", "overrides"),
+                   os.path.join(ROOT, "tests", "cpp", test_src), *[os.path.join(ROOT, s) for s in srcs], "-o", exe]
+            c = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(c.returncode, 0, "compilación falló:\n" + c.stderr[-3000:])
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_read_overlay_header(self):
+        self._run("test_header.cpp", "recomp/overrides/pes6_overlays.cpp")
+
+    def test_overlay_manager(self):
+        self._run("test_overlay_manager.cpp", "recomp/overrides/pes6_overlays.cpp")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,17 @@
+disc/
+build*/
+referencias/
+third_party/
+estados/
+results/
+mc0/
+mc1/
+*.iso
+*.ISO
+*.AFS
+*.afs
+*.ovl
+*.elf
+SLES_*
+__pycache__/
+.DS_Store
