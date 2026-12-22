@@ -1,0 +1,35 @@
+#!/bin/bash
+# Empaqueta build-android/cmake/libmain.so en un APK sin Gradle (SDK: build-tools 35, platform 35).
+#   tools/android_apk.sh [--install]
+# Requiere antes: SDL3 compilado en build-android/deps/sdl-install y `cmake --build build-android/cmake --target pes6`.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SDK=${PES6_ANDROID_SDK:-/opt/homebrew/share/android-commandlinetools}  # ANDROID_HOME puede apuntar a otro SDK sin build-tools 35
+BT=$SDK/build-tools/35.0.0
+JAR=$SDK/platforms/android-35/android.jar
+NDK=$SDK/ndk/27.2.12479018
+DEPS=$ROOT/build-android/deps
+OUT=$ROOT/build-android/apk
+rm -rf "$OUT/stage" && mkdir -p "$OUT/stage/classes" "$OUT/stage/lib/arm64-v8a"
+
+javac -nowarn -source 11 -target 11 -classpath "$JAR" -d "$OUT/stage/classes" \
+    "$DEPS"/SDL3-*/android-project/app/src/main/java/org/libsdl/app/*.java \
+    "$ROOT"/recomp/android/java/org/ps2recomp/pes6/*.java 2>&1 | grep -v "^warning\|^Note" || true
+[ -f "$OUT/stage/classes/org/ps2recomp/pes6/Pes6Activity.class" ] || { echo "PARADA: no compilo Pes6Activity"; exit 1; }
+"$BT/d8" --min-api 29 --release --lib "$JAR" --output "$OUT/stage" $(find "$OUT/stage/classes" -name '*.class')
+
+"$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$ROOT/recomp/android/AndroidManifest.xml" \
+    --min-sdk-version 29 --target-sdk-version 35
+cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \
+   "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
+   "$OUT/stage/lib/arm64-v8a/"
+"$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" "$OUT/stage/lib/arm64-v8a/libmain.so"
+(cd "$OUT/stage" && zip -q base.apk classes.dex && zip -q -r base.apk lib)
+
+KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
+[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+"$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$OUT/pes6.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$OUT/pes6.apk"
+ls -lh "$OUT/pes6.apk"
+if [ "${1:-}" = "--install" ]; then "$SDK/platform-tools/adb" install -r "$OUT/pes6.apk"; fi
