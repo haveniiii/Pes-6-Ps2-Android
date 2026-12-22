@@ -233,7 +233,17 @@ const Placed *panelOf(const Box &b) {
     return nullptr;
 }
 
+uint32_t g_beat = 0, g_bootsAt = 0;  // vblanks, y el último en que se dibujó el recuadro de los botines
+
+// El recuadro de Edit boots es el fondo de un botín 3D, que no se corre: el recuadro y su encabezado se quedan con él.
+bool bootsPanel(const Box &b) {
+    if (g_scene != 6u || b.x0 < 270.0f || b.x1 > 504.0f) return false;
+    if (g_lastKey == 4875.0f && b.x0 < 274.0f && b.x1 > 500.0f && b.y0 > 104.0f && b.y0 < 112.0f) { g_bootsAt = g_beat; return true; }
+    return (g_lastKey == 4750.0f || g_lastKey == 4725.0f) && b.y0 > 76.0f && b.y1 <= 101.0f && g_bootsAt && g_beat - g_bootsAt <= 4u;
+}
+
 float shiftOf(const Box &b, int align = 1) {
+    if (bootsPanel(b)) return 0.0f;
     if (b.y0 >= 438.0f || (g_scene != 5u && b.y1 <= 66.0f && b.x0 < 45.0f)) return 12.0f + 256.0f - 256.0f / g_k;  // pie y título: siempre en la esquina (la formación no tiene título: ahí es el equipo local)
     const Placed *p = panelOf(b);
     if (!p) return looseShift(b);
@@ -561,8 +571,7 @@ void install(PS2Runtime &runtime) {
 
 void tick(uint8_t *rdram, uint32_t scene) {
     g_scene = scene;
-    static uint32_t beat = 0;
-    if ((++beat & 3u) == 0u) {  // cuatro vblanks: siempre cae al menos un cuadro dibujado
+    if ((++g_beat & 3u) == 0u) {  // cuatro vblanks: siempre cae al menos un cuadro dibujado
         g_ps2xMenu.store(scene != 8u || g_texts >= 6u, std::memory_order_relaxed);
         g_texts = 0;
     }

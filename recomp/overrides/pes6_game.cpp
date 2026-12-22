@@ -256,6 +256,10 @@ const Hle kHle[] = {
     {0x154F98u, &leaf<ret0>},  // sceMtapGetConnection(port)
     // Consola que no existe acá
     {0x10F5C8u, &leaf<ret0>},       // libkernl busca patrones en el kernel de la BIOS y no termina nunca [kilnan]
+    // Enlace USB con una PSP: abrirlo, cargar su módulo y descargarlo reintentaban para siempre. Queda "sin PSP conectada".
+    {0x2FAA70u, &leaf<ret0>},
+    {0x2FAA80u, &leaf<ret0>},
+    {0x2FAA90u, &leaf<ret0>},
     {0x10E1C8u, &leaf<retMinus1>},  // sceSifSearchModuleByName("dev9"): sin adaptador de red [kilnan]
     // shortcut: sin vídeos (0x135840 es el bucle del reproductor [kilnan]); quitar cuando el IPU/MPEG quede bien
     {0x135840u, &leaf<ret0>},
