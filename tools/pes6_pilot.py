@@ -7,7 +7,7 @@ imprimen texto). No compila nada: usa un binario ya construido (por defecto buil
   pes6_pilot.py launch [--bin B] [--sound] [--env K=V]   arranca el juego en segundo plano
   pes6_pilot.py kill
   pes6_pilot.py status                         vivo/muerto, overlays cargados, firmas de error
-  pes6_pilot.py look [nombre]                  captura de la ventana + análisis (negra/plana/ok)
+  pes6_pilot.py look [nombre]                  cuadro del juego + análisis (negra/plana/ok)
   pes6_pilot.py press CROSS [--hold MS]        pulsa (R1+RIGHT para combinaciones)
   pes6_pilot.py wait overlay 7 [--timeout S]   o: wait log REGEX
   pes6_pilot.py do "TAP START; WAIT overlay 7 60; SLEEP 2; LOOK titulo"
@@ -220,6 +220,8 @@ def cmd_launch(a):
     env = dict(os.environ)
     if not a.sound:
         env["PS2X_MUTE"] = "1"
+    env["PS2X_SNAP_DIR"] = str(run)  # `look` pide ahí el cuadro
+    env.setdefault("PS2X_GS_RENDERER", "vk")
     env.setdefault("PS2X_PERF_LOG", "1")  # una línea [perf] cada 5 s: fps para status
     extra = dict(kv.split("=", 1) for kv in (a.env or []))
     env.update(extra)
@@ -298,21 +300,32 @@ def cmd_status(a):
     out(status(need_state()))
 
 
+def ppm_to_png(data):
+    """PPM P6 de 8 bits -> PNG RGB."""
+    _, size, _, pix = data.split(b"\n", 3)
+    w, h = map(int, size.split())
+    rows = b"".join(b"\0" + pix[y * w * 3:(y + 1) * w * 3] for y in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 def look(st, name):
-    win = ctl("win", st["pid"]).stdout.strip()
-    if not win:
-        return {"error": "sin ventana (¿proceso muerto?)", **status(st)}
+    """Pide el cuadro al propio juego (PS2X_SNAP_DIR/shot.req): no toca la pantalla del usuario."""
     st["shots"] += 1
     STATE.write_text(json.dumps(st))
-    path = Path(st["run"]) / "shots" / f"{st['shots']:03d}-{re.sub(r'[^\w-]', '_', name)}.png"
-    # La ventana de SDL se recrea en algunas transiciones (p. ej. 6:enter.ovl -> 15:game.ovl) y el id capturado
-    # antes queda obsoleto: se resuelve el id de nuevo. Nunca se captura la pantalla completa (es la del usuario).
-    try:
-        subprocess.run(["screencapture", "-x", "-o", f"-l{win}", str(path)], check=True)
-    except subprocess.CalledProcessError:
-        win = ctl("win", st["pid"]).stdout.strip()
-        if subprocess.run(["screencapture", "-x", "-o", f"-l{win}", str(path)]).returncode:
-            return {"error": "no se pudo capturar la ventana del juego", **status(st)}
+    run = Path(st["run"])
+    path = run / "shots" / f"{st['shots']:03d}-{re.sub(r'[^\w-]', '_', name)}.png"
+    ppm = run / "shot.ppm"
+    ppm.unlink(missing_ok=True)
+    (run / "shot.req").write_text("shot.ppm\n")
+    for _ in range(100):
+        if ppm.exists():
+            break
+        time.sleep(0.05)
+    else:
+        return {"error": "el juego no entregó el cuadro en 5 s", **status(st)}
+    path.write_bytes(ppm_to_png(ppm.read_bytes()))
     info = {"shot": str(path), **image_verdict(path.read_bytes())}
     s = status(st)
     info.update(alive=s["alive"], overlay=s["overlays"][-1] if s["overlays"] else None)

@@ -46,6 +46,11 @@ class SlusConfigTest(unittest.TestCase):
         out = elf_config.make_config(toml, "/a", "/b/", stubs=["ret0@0x10f6c8"])
         self.assertIn('stubs = [\n  "sceCdRead@0x00123456",\n  "ret0@0x10f6c8",\n]', out)
 
+    def test_libsd_remote_stubs_dropped(self):
+        toml = TOML.replace('stubs = [\n]', 'stubs = [\n  "sceSdRemote@0x00112ED8",\n  "sceCdRead@0x00123456",\n]')
+        out = elf_config.make_config(toml, "/a", "/b/")
+        self.assertIn('stubs = [\n  "sceCdRead@0x00123456",\n]', out)
+
     def test_packet_builder_stubs_dropped(self):
         toml = TOML.replace('stubs = [\n]', 'stubs = [\n  "sceVif1PkAddGsAD@0x00103B38",\n  "sceGifPkCloseGifTag@0x00103270",\n  "sceGsResetPath@0x00100478",\n]')
         out = elf_config.make_config(toml, "/a", "/b/")

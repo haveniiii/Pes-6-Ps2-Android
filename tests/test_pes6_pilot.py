@@ -126,3 +126,9 @@ def test_name_group():
     assert wp.name_group("GSCpuBackend::SubmitNow") == "GS/GPU"
     assert wp.name_group("PS2Memory::processVIF1DataNow") == "VIF/DMA/memoria"
     assert wp.name_group("algo_raro") == "otros"
+
+
+def test_ppm_to_png_roundtrip():
+    pix = bytes(range(18))
+    w, h, bpp, rows = wp.png_pixels(wp.ppm_to_png(b"P6\n3 2\n255\n" + pix))
+    assert (w, h, bpp) == (3, 2, 3) and b"".join(bytes(r) for r in rows) == pix

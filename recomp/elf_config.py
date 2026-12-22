@@ -50,6 +50,9 @@ def make_config(toml_text, elf, out_dir, stubs=(), ghidra_map=""):
     # Salvo los constructores de paquetes (sceGifPk*/sceVif1Pk*): el juego trae el resto de libpkt y mezclar
     # su código con la versión HLE descuadra los tamaños (DMA con qwords sobrantes que el VIF lee como comandos).
     found = [s for s in found if not re.match(r"sce(Gif|Vif[01])Pk", s)]
+    # Ni sceSd*: PES6 inicia libsd con sceSdRemote(rSdInit) y el stub contesta sin avisar al IOP (la SPU2
+    # queda sin arrancar y la carga de sonido no termina). El código del juego llama por RPC a SDRDRV.IRX.
+    found = [s for s in found if not s.startswith("sceSd")]
     out = _set_list(out, "stubs", list(dict.fromkeys(found + list(stubs))))
     return out
 

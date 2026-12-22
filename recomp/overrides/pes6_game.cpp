@@ -71,6 +71,7 @@ void sceOpenLogged(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 // vsync_count() (0x14AAA0: lw v0, -0x5B40(gp)). The frame loop in 0x13E310 polls it until the vblank handler bumps
 // it; each poll costs a host checkpoint per ~32 EE cycles. While the value is unchanged, let EE time jump ahead (the
 // vblank still waits for its host deadline, so pacing is unchanged).
+void sceneTick(uint8_t *rdram);
 uint32_t g_vsyncLast = ~0u;  // savestate: decides the next poll's cycle skip
 
 void vsyncCount(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
@@ -80,8 +81,31 @@ void vsyncCount(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     const uint32_t ra = getRegU32(ctx, 31);
     if (value == g_vsyncLast && ra >= 0x13E310u && ra < 0x13E690u)
         runtime->eeScheduler().accountCycles(kSpinStepCycles);
+    if (value != g_vsyncLast) sceneTick(rdram);
     g_vsyncLast = value;
     setReturnS32(ctx, static_cast<int32_t>(value));
+}
+
+// Una vez por vuelta del bucle principal. Pila de escenas en 0x510FD0, 3 niveles de {id, cuadros} [kilnan]:
+// 1 = diálogo 50/60 Hz, 2 arranque, 3 título, 4 menús, 9 previa, 8 partido.
+// El runtime da siempre 59,94 vblank/s, así que el juego tiene que ir en NTSC (30 cuadros/s en partido; en PAL iría
+// un 20 % rápido): antes de armar el diálogo se entra a su propio paso "Set NTSC" (bootset.ovl 0x8F85EC) [kilnan].
+void sceneTick(uint8_t *rdram) {
+    const auto word = [rdram](uint32_t a) { uint32_t v; std::memcpy(&v, rdram + a, 4); return v; };
+    static uint32_t last[3] = {~0u, ~0u, ~0u};
+    const uint32_t now[3] = {word(0x510FD0u), word(0x510FD8u), word(0x510FE0u)};
+    if (std::memcmp(last, now, sizeof(now)) != 0) {
+        std::memcpy(last, now, sizeof(now));
+        std::printf("[pes6] escena %u/%u/%u\n", now[0], now[1], now[2]);
+        std::fflush(stdout);
+    }
+    static bool ntscDone = false;
+    if (ntscDone || now[0] != 1u || word(0x8FA0A8u) != 4u || word(0x8FA9E8u) != 0u) return;
+    ntscDone = true;
+    if (word(0x529AA8u) != 1u) return;  // ya no está en PAL
+    const uint32_t setNtsc = 9u;
+    std::memcpy(rdram + 0x8FA9E8u, &setNtsc, 4);
+    std::printf("[pes6] modo de video: NTSC 60 Hz\n");
 }
 
 struct Hle { uint32_t addr; PS2Runtime::RecompiledFunction fn; };
