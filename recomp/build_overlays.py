@@ -15,6 +15,7 @@ import re
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 HDR = 0x40
 JR_RA = 0x03E00008
@@ -246,8 +247,7 @@ def main(disc_dir, out_root, tools_build):
     # tablas de callbacks del residente que apuntan a funciones de overlay (p. ej. 0xBC2E50 de game)
     extra |= _data_words(elf[code_end(elf, base) - base:])
 
-    summary = []
-    for j in jobs:
+    def recompile(j):
         vaddr, img = images[j["id"]]
         c0, c1 = j["code"]
         code = img[c0 - vaddr:c1 - vaddr]
@@ -272,8 +272,12 @@ def main(disc_dir, out_root, tools_build):
         os.remove(reg)
         with open(os.path.join(j["out"], f"pes6_ovl_table_{j['id']}.cpp"), "w") as f:
             f.write(cpp)
-        summary.append((j["name"], len(starts)))
-        print(f"{j['name']:24s} id={j['id']:2d} starts={len(starts):6d}")
+        print(f"{j['name']:24s} id={j['id']:2d} starts={len(starts):6d}", flush=True)
+        return j["name"], len(starts)
+
+    # Cada imagen es independiente: la mayor primero para que no quede sola al final.
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+        summary = list(ex.map(recompile, sorted(jobs, key=lambda j: j["code"][0] - j["code"][1])))
     with open(os.path.join(out_root, "ovl", "pes6_ovl_images.cpp"), "w") as f:
         f.write(images_cpp([j["id"] for j in jobs], empty_ranges(manifest)))
     return summary
