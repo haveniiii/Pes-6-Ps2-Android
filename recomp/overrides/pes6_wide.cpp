@@ -5,6 +5,7 @@
 //    corrige la x de sus vértices. La RAM del juego no cambia, salvo esos paquetes.
 // Las funciones y estructuras 2D las identificó github.com/kilnan/pes6-recomp (GPL-3.0) [kilnan].
 #include "pes6_wide.h"
+#include "pes6_camera.h"
 
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -58,6 +59,7 @@ float centre(const uint8_t *ram, uint32_t at) {  // fila 2 de una matriz de pant
 void projHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     const bool entry = ctx->pc == kProj;
     const uint32_t ra = getRegU32(ctx, 31);
+    if (entry) camera::beforeProjection(rdram);
     g_origProj(rdram, ctx, runtime);
     // shortcut: si el planificador corta la función a la mitad, ese cuadro sale sin abrir; reanudarla aquí si parpadea.
     if (!entry || ctx->pc != ra || g_k == 1.0f) return;

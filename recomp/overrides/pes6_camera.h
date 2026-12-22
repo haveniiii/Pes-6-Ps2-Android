@@ -1,0 +1,14 @@
+// Cámara lejana del partido: el juego calcula su cámara y aquí se aleja el ojo.
+#pragma once
+#include <cstdint>
+
+class PS2Runtime;
+
+namespace pes6::camera {
+
+// Engancha la cámara del partido. Llamar una vez.
+void install(PS2Runtime &runtime);
+// Al entrar a 0x12A110, antes de que arme las matrices: mueve la cámara recién aplicada.
+void beforeProjection(uint8_t *rdram);
+
+}  // namespace pes6::camera

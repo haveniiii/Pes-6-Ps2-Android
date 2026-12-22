@@ -2,6 +2,7 @@
 // Adaptado de we8 (recomp/overrides/we8_game.cpp). Las direcciones del SDK salen de comparar el código con el de WE8
 // (mismas librerías, 100 % de coincidencia); las que llevan [kilnan] las identificó github.com/kilnan/pes6-recomp (GPL-3.0).
 #include "game_overrides.h"
+#include "pes6_camera.h"
 #include "pes6_overlays.h"
 #include "pes6_wide.h"
 #include "ps2_runtime.h"
@@ -318,10 +319,13 @@ void applyPes6(PS2Runtime &runtime) {
     if (runtime.lookupFunction(kOvlFinalize) != ovlFinalizeHook) g_origFinalize = runtime.lookupFunction(kOvlFinalize);
     runtime.registerFunction(kOvlFinalize, ovlFinalizeHook);
     ps2x::state::setGameHooks({saveGameState, loadGameState});
-    for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
+    const bool movies = std::getenv("PES6_MOVIES") != nullptr;
+    for (const Hle &h : kHle)
+        if (!movies || h.addr != 0x135840u) runtime.registerFunction(h.addr, h.fn);
     if (runtime.lookupFunction(kFrameEnd) != frameEndHook) g_origFrameEnd = runtime.lookupFunction(kFrameEnd);
     runtime.registerFunction(kFrameEnd, frameEndHook);
     pes6::wide::install(runtime);
+    pes6::camera::install(runtime);
     std::printf("[pes6] capa del juego aplicada (pid %d): %zu overlays, %zu enlaces\n", static_cast<int>(getpid()),
                 pes6_all_overlay_images_count, sizeof(kHle) / sizeof(kHle[0]));
     std::fflush(stdout);

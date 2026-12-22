@@ -340,7 +340,7 @@ public class Pes6Activity extends SDLActivity {
         private float gearR() { return 0.032f * getHeight(); }
 
         // Botones del editor, arriba: - + RESTABLECER CAMARA BORDE LISTO. BORDE: correr al borde o con Dash. CAMARA rota la camara del partido
-        // (Normal / Lejana x1.3 / Muy lejana x1.6, docs/pantalla-ancha.md) y se guarda en layout.txt ("cam n").
+        // (Normal / Lejana / Muy lejana, docs/camara.md) y se guarda en layout.txt ("cam n").
         private static final String[] ED_BTN = {"-", "+", "RESTABLECER", "CAMARA", "BORDE", "LISTO"};
         private static final String[] CAM_NAME = {"CAMARA NORMAL", "CAMARA LEJANA", "CAMARA MUY LEJANA"};
         private static final float[] ED_X = {0.04f, 0.11f, 0.23f, 0.45f, 0.70f, 0.90f}, ED_W = {0.035f, 0.035f, 0.10f, 0.13f, 0.13f, 0.07f};

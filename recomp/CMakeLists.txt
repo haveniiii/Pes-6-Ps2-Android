@@ -87,6 +87,7 @@ endforeach()
 # pes6_game.cpp va en el ejecutable: su registro estático no debe descartarlo el enlazador
 set(PES6_MAIN_SRC
     main.cpp
+    overrides/pes6_camera.cpp
     overrides/pes6_game.cpp
     overrides/pes6_overlays.cpp
     overrides/pes6_wide.cpp
