@@ -65,8 +65,7 @@ struct Scene {
         gs.writeRegister(GS_REG_XYZ2, fx | (fy << 16) | (uint64_t(z) << 32));
     }
     void finish() {
-        backend->Flush();
-        backend->Sync(GSSyncReason::DebugReadback);
+        gs.syncVramForDebug(); // also empties the frontend's pending run (PS2X_COALESCE_MERGE)
     }
     uint32_t pixel(uint32_t x, uint32_t y) const { return backend->ReadVram(GS_PSM_CT32, kFbp * 32u, kFbw, x, y) & 0xFFFFFFu; }
     uint32_t depth(uint32_t x, uint32_t y) const { return backend->ReadVram(GS_PSM_Z32, kZbp * 32u, kFbw, x, y); }

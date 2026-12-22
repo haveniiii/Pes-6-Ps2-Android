@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
 #endif
     if (renderer == "vk") {
 #if PS2X_HAS_VULKAN
-        auto owned = GSVulkanBackend::Create(1);
+        auto owned = GSVulkanBackend::Create(std::getenv("PS2X_GS_SCALE") ? uint32_t(std::atoi(std::getenv("PS2X_GS_SCALE"))) : 1u);
         if (!owned) {
             std::fprintf(stderr, "gsbench: Vulkan unavailable\n");
             return 1;
