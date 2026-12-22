@@ -58,7 +58,7 @@ public class Pes6Activity extends SDLActivity {
     private static native int[] nativeFlowMasks();
     /** Situacion FLOW actual (flowCtxNow), mismo orden que pes6_flow_context. */
     private static native int nativeFlowCtx();
-    /** Disposicion del editor: float[27] = 9 x (x, y, tamano), x < 0 = de fabrica. */
+    /** Disposicion del editor: float[33] = 11 x (x, y, tamano), x < 0 = de fabrica. */
     private static native void nativeFlowLayout(float[] lay);
     // Camara del partido: 0 Normal, 1 Lejana, 2 Muy lejana.
     private static native void nativeCamera(int cam);
@@ -97,15 +97,24 @@ public class Pes6Activity extends SDLActivity {
         private static final int FC_BALL = 2;
 
         // PRO_BTN de PES6PSP (= kFlowBtn de host_sdl3.cpp): {desde el borde derecho, desde arriba, radio}
-        // en alturas de pantalla. 0..5 = cuadrado, cruz, circulo, triangulo, L, R; 6 = Dash.
+        // en alturas de pantalla (negativo: desde el borde izquierdo). 0..5 = cuadrado, cruz, circulo, triangulo, L1, R1; 6 = Dash;
+        // 7 y 8 = SELECT y START (pastillas); 9 y 10 = L2 y R2.
         private static final float[][] BTN = {
             {0.51f, 0.61f, 0.075f}, {0.36f, 0.78f, 0.075f}, {0.20f, 0.61f, 0.068f},
-            {0.37f, 0.40f, 0.068f}, {0.61f, 0.29f, 0.055f}, {0.14f, 0.28f, 0.055f},
-            {0.14f, 0.85f, 0.062f},
+            {0.37f, 0.40f, 0.068f}, {-0.16f, 0.35f, 0.058f}, {0.14f, 0.35f, 0.058f},
+            {0.14f, 0.85f, 0.062f}, {}, {}, {-0.16f, 0.205f, 0.058f}, {0.14f, 0.205f, 0.058f},
         };
-        private static final int C_DASH = 6, C_SELECT = 7, C_START = 8, C_COUNT = 9;
-        private static final String[] C_NAME = {"square", "cross", "circle", "triangle", "l", "r", "dash", "select", "start"};
-        private static final int[] MASK = {0x8000, 0x4000, 0x2000, 0x1000, 0x0400, 0x0800, 0x10000, 0x0001, 0x0008};
+        // kMenuBtn de host_sdl3.cpp: en los menus, rombo compacto contra el borde.
+        private static final float[][] MENU_BTN = {
+            {0.330f, 0.640f, 0.056f}, {0.215f, 0.755f, 0.056f}, {0.100f, 0.640f, 0.056f}, {0.215f, 0.525f, 0.056f},
+        };
+        private float[] btn(int c) { return c < 4 && menu && !editing && lay[c][0] < 0 ? MENU_BTN[c] : BTN[c]; }
+        private static final int C_DASH = 6, C_SELECT = 7, C_START = 8, C_L2 = 9, C_R2 = 10, C_COUNT = 11;
+        // Lo que hace cada hombro, segun la pantalla Button Configuration del juego (Type 1).
+        private static final int[] SHOULDER = {4, 5, C_L2, C_R2};
+        private static final String[] SH_NAME = {"L1", "R1", "L2", "R2"}, SH_MATCH = {"L1\nCursor", "R1\nDash", "L2\nStrategy", "R2\nSpecial"};
+        private static final String[] C_NAME = {"square", "cross", "circle", "triangle", "l", "r", "dash", "select", "start", "l2", "r2"};
+        private static final int[] MASK = {0x8000, 0x4000, 0x2000, 0x1000, 0x0400, 0x0800, 0x10000, 0x0001, 0x0008, 0x0100, 0x0200};
         private static final int[] SYM = {4, 3, 2, 1, 5, 6};   // gface/gletter del shader
         private static final float STICK_R = 0.20f, SLOW = 0.42f;
 
@@ -269,15 +278,16 @@ public class Pes6Activity extends SDLActivity {
 
         private void ctlDefault(int c, float[] out) {
             final float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
-            if (c >= C_SELECT) { out[0] = c == C_SELECT ? 0.435f : 0.565f; out[1] = 0.055f; return; }  // a los lados del engranaje: abajo va el radar
-            out[0] = (w - BTN[c][0] * h) / w;
-            out[1] = BTN[c][1];
+            if (c == C_SELECT || c == C_START) { out[0] = c == C_SELECT ? 0.855f : 0.955f; out[1] = 0.055f; return; }  // arriba a la derecha: lo unico libre en menus, formacion y partido
+            final float[] b = btn(c);
+            out[0] = b[0] < 0 ? -b[0] * h / w : (w - b[0] * h) / w;
+            out[1] = b[1];
         }
         private final float[] tmp = new float[2];
         private float posX(int c) { if (lay[c][0] >= 0) return lay[c][0] * getWidth(); ctlDefault(c, tmp); return tmp[0] * getWidth(); }
         private float posY(int c) { if (lay[c][0] >= 0) return lay[c][1] * getHeight(); ctlDefault(c, tmp); return tmp[1] * getHeight(); }
         private float size(int c) { return lay[c][0] >= 0 ? lay[c][2] : 1f; }
-        private float radius(int c) { return BTN[c][2] * getHeight() * size(c); }
+        private float radius(int c) { return btn(c)[2] * getHeight() * size(c); }
 
         private void layoutLoad() {
             if (dir == null) return;
@@ -324,8 +334,8 @@ public class Pes6Activity extends SDLActivity {
 
         // ------------------------------------------------------------------ toques: rueda y editor
 
-        // La rueda de ajustes, arriba al centro: abre el editor de controles.
-        private float gearX() { return 0.5f * getWidth(); }
+        // La rueda de ajustes, entre SELECT y START: abre el editor de controles.
+        private float gearX() { return 0.905f * getWidth(); }
         private float gearY() { return 0.055f * getHeight(); }
         private float gearR() { return 0.032f * getHeight(); }
 
@@ -350,7 +360,7 @@ public class Pes6Activity extends SDLActivity {
             for (int c = 0; c < C_COUNT; c++) {
                 if (c == C_DASH && edgeRun) continue;
                 final float dx = x - posX(c), dy = y - posY(c);
-                final float q = c >= C_SELECT
+                final float q = c == C_SELECT || c == C_START
                         ? Math.max(Math.abs(dx) / (0.09f * getHeight() * size(c)), Math.abs(dy) / (0.06f * getHeight() * size(c)))
                         : (float) Math.sqrt(dx * dx + dy * dy) / radius(c);
                 if (q < bestQ) { bestQ = q; best = c; }
@@ -466,7 +476,7 @@ public class Pes6Activity extends SDLActivity {
 
             // en los menus, la cruceta del esquema Cruceta de PES6PSP en el sitio del stick (DPAD_X/Y/ARM)
             if (menu && !editing) {
-                final float cx = 0.17f * w, cy = 0.62f * h, arm = 0.135f * h, r = 0.066f * h;
+                final float cx = 0.20f * h, cy = 0.64f * h, arm = 0.115f * h, r = 0.056f * h;
                 arrow(canvas, cx, cy - arm, r, 0, (lit & 0x10) != 0);
                 arrow(canvas, cx + arm, cy, r, 1, (lit & 0x20) != 0);
                 arrow(canvas, cx, cy + arm, r, 2, (lit & 0x40) != 0);
@@ -474,15 +484,20 @@ public class Pes6Activity extends SDLActivity {
             }
 
             final int show = lit | (editing && sel >= 0 ? MASK[sel] : 0);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 4; i++) {
                 final String lab = ctx == 0 || nat == null || i >= nat.length ? null : nat[i];
                 int m = 0;
                 if (ctx != 0 && fmask != null && i < fmask.length) m = fmask[i];
                 if (lab == null) m += 16 * SYM[i];
                 final float t = Math.min(1f, (now - changed[i]) / (float) FADE_MS);
-                final float cap = (i < 4 ? 0.0245f : 0.0205f) * h * size(i);
+                final float cap = 0.0245f * h * size(i);
                 button(canvas, posX(i), posY(i), radius(i), (show & MASK[i]) == MASK[i], m,
                         lab, t < 1f && ctx != 0 ? was[i] : null, t, cap);
+            }
+            for (int k = 0; k < 4; k++) {
+                final int c = SHOULDER[k];
+                button(canvas, posX(c), posY(c), radius(c), (show & MASK[c]) != 0, 0,
+                        ctx == 0 ? SH_NAME[k] : SH_MATCH[k], null, 1f, (ctx == 0 ? 0.030f : 0.0205f) * h * size(c));
             }
             if (!edgeRun) button(canvas, posX(C_DASH), posY(C_DASH), radius(C_DASH), (show & MASK[C_DASH]) != 0, 0,
                     "Dash", null, 1f, 0.0205f * h * size(C_DASH));

@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+extern std::atomic<bool> g_ps2xTouchUi;  // host_sdl3.cpp: hay botones táctiles en pantalla
 extern std::atomic<int> g_ps2xMenu;      // host_sdl3.cpp: 1 = los botones táctiles muestran cruceta y símbolos
 extern std::atomic<float> g_ps2xAspect;  // host_sdl3.cpp: ancho / alto de la ventana
 
@@ -198,16 +199,17 @@ struct Placed { Box b; float dx; bool fluid; };  // fluid: se ensanchó, y sus c
 std::vector<Placed> g_panels;  // paneles ya colocados de la capa en curso: lo que se dibuja encima se mueve con ellos
 float g_lastKey = 0.0f;        // cada capa se dibuja de la clave mayor a la menor: si sube, empezó otra
 
-constexpr float kEdge = 12.0f;  // aire extra contra los costados
+// Aire contra los costados. Con controles táctiles, los menús les dejan libres 150 puntos de cada lado (cruceta y rombo).
+float g_edge = 12.0f;
+constexpr float kBandPiece = 30.0f;
 
-float sideShift() { return 256.0f / g_k - 256.0f - kEdge; }
+float sideShift() { return std::max(256.0f / g_k - 256.0f - g_edge, 0.0f); }
 
 // Corrimiento de algo suelto: contra su costado o al centro, con un tramo gradual para lo que se desliza.
 float looseShift(const Box &b) {
-    if (b.y0 >= 438.0f) return -sideShift();  // el pie negro de los menús: la ayuda de botones, corrida desde la izquierda
     const float e = sideShift(), c = (b.x0 + b.x1) * 0.5f;
     if (b.x0 < 45.0f && b.x1 < 340.0f) return -e;
-    if (b.x1 > 467.0f && b.x0 > 172.0f) return e;
+    if (b.x1 > 467.0f && b.x0 > 160.0f) return e;
     const float t = std::clamp((std::fabs(c - 256.0f) - 60.0f) / 40.0f, 0.0f, 1.0f);
     return c < 256.0f ? -e * t : e * t;
 }
@@ -215,7 +217,7 @@ float looseShift(const Box &b) {
 // Una tabla ancha se estira hasta casi los bordes (es color liso) y cada cosa que lleva encima se corre lo que se corrió
 // su punto de apoyo: el borde izquierdo, el centro o el derecho, según cómo esté alineada.
 float fluidShift(const Placed &p, float at) {
-    const float half = 256.0f / g_k - kEdge - 8.0f, mid = (p.b.x0 + p.b.x1) * 0.5f;
+    const float half = std::max(256.0f / g_k - g_edge - 8.0f, 248.0f), mid = (p.b.x0 + p.b.x1) * 0.5f;
     return 256.0f + (at - mid) * (2.0f * half / (p.b.x1 - p.b.x0)) - at;
 }
 
@@ -230,6 +232,7 @@ const Placed *panelOf(const Box &b) {
 }
 
 float shiftOf(const Box &b, int align = 1) {
+    if (b.y0 >= 438.0f || (g_scene != 5u && b.y1 <= 66.0f && b.x0 < 45.0f)) return 12.0f + 256.0f - 256.0f / g_k;  // pie y título: siempre en la esquina (la formación no tiene título: ahí es el equipo local)
     const Placed *p = panelOf(b);
     if (!p) return looseShift(b);
     return p->fluid ? fluidShift(*p, align == 0 ? b.x0 : align == 2 ? b.x1 : (b.x0 + b.x1) * 0.5f) : p->dx;
@@ -274,11 +277,11 @@ void restyleBar(uint8_t *ram, const Strip &s) {
     std::memcpy(ram + s.first - 32u, &color, 4);
 }
 
-constexpr float kMenuColumn = -118.0f;
 constexpr float kWide = 440.0f;  // desde aquí un panel ocupa el ancho entero
 
 void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
     const bool mainMenu = g_scene == 4u && g_lastKey > 19000.0f && g_lastKey < 20000.0f;  // logo y modos: una columna a la izquierda
+    const float menuColumn = g_edge > 20.0f ? std::min(150.0f - 56.0f + 256.0f - 256.0f / g_k, 0.0f) : -118.0f;
     std::vector<Strip> strips = stripsOf(ram, o.start, to);
     eachReg(ram, o.start, to, [&](uint32_t a, uint32_t reg) {
         if (reg != 0x40u) return;  // SCISSOR: la ventana de una lista se mueve con su panel
@@ -299,11 +302,27 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
         if (parked(s.b)) shiftStrip(ram, s, 0.0f);
         else order.push_back(&s);
     }
-    std::sort(order.begin(), order.end(), [](const Strip *a, const Strip *b) { return a->b.x0 < b->b.x0; });
+    // Si el objeto trae además una franja que nace en un costado (el título), esa banda va por su lado.
+    Box bar;
+    for (const Strip *t : order)
+        if (t->b.y1 - t->b.y0 < 60.0f && (t->b.x0 <= 1.0f) != (t->b.x1 >= 511.0f) && t->b.x1 - t->b.x0 >= kBandPiece) join(bar, t->b);
+    const auto inBar = [&bar](const Strip *t) { return bar.n && t->b.y0 > bar.y0 - 2.0f && t->b.y1 < bar.y1 + 2.0f; };
+    std::sort(order.begin(), order.end(), [&](const Strip *a, const Strip *b) {
+        const bool pa = inBar(a), pb = inBar(b);
+        return pa != pb ? pa : a->b.x0 < b->b.x0;
+    });
     for (size_t i = 0; i < order.size();) {
         Box g = order[i]->b;
+        bool band = false;  // una banda toca el costado con una pieza ancha; el resalte de un botón, al latir, con sus esquinas
+        const auto touch = [&band](const Box &b) { band |= (b.x0 <= 1.0f || b.x1 >= 511.0f) && b.x1 - b.x0 >= kBandPiece; };
+        touch(g);
+        float hole = 0.0f;  // el mayor hueco entre piezas: una tabla no tiene, una hilera de tarjetas sí
         size_t j = i + 1;
-        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f) join(g, order[j++]->b);
+        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f && inBar(order[j]) == inBar(order[i])) {
+            hole = std::max(hole, order[j]->b.x0 - g.x1);
+            touch(order[j]->b);
+            join(g, order[j++]->b);
+        }
         const float w = g.x1 - g.x0, h = g.y1 - g.y0;
         const bool text = o.fn == 0x1DEA50u;
         const bool across = !text && g.x0 <= 1.0f && g.x1 >= 511.0f;
@@ -316,10 +335,10 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
             for (; i < j; ++i) restyleBar(ram, *order[i]);
             continue;
         }  // franja de lado a lado: es color liso, ya llega a los bordes
-        if (!text && (g.x0 <= 1.0f || g.x1 >= 511.0f)) {  // franja que nace en un costado: solo se alarga la punta que lo toca
+        if (!text && band) {  // franja que nace en un costado: solo se alarga la punta que lo toca
             const bool left = g.x0 <= 1.0f;
             const float inner = left ? g.x1 : g.x0;
-            const float dx = mainMenu ? kMenuColumn : std::fabs(inner - 256.0f) < 40.0f ? 0.0f : (left ? -1.0f : 1.0f) * sideShift();
+            const float dx = mainMenu ? menuColumn : std::fabs(inner - 256.0f) < 40.0f ? 0.0f : (left ? -1.0f : 1.0f) * sideShift();
             for (; i < j; ++i) {
                 const Strip &t = *order[i];
                 const float edge = left ? t.b.x0 : t.b.x1;
@@ -330,7 +349,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
             }
             continue;
         }
-        if (!text && w >= kWide) {  // tabla ancha, o una fila suya
+        if (!text && w >= kWide && hole < 5.0f) {  // tabla ancha, o una fila suya
             const Placed fluid{g, 0.0f, true};
             for (; i < j; ++i) eachVertex(ram, *order[i], [&](uint32_t a, float x, float) { setX(ram, a, 256.0f + (x + fluidShift(fluid, x) - 256.0f) * g_k); });
             g_panels.push_back(fluid);
@@ -346,7 +365,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
             }
         }
         const int align = text ? ram[(o.arg & kRamMask) + 0x75u] & 0xFu : 1;  // TextObject: 0 izquierda, 1 centro, 2 derecha [kilnan]
-        const float dx = mainMenu ? kMenuColumn : shiftOf(g, align);
+        const float dx = mainMenu ? menuColumn : shiftOf(g, align);
         if (g_dump) std::fprintf(g_dump, "@ %s arg=%06x x[%.0f,%.0f] y[%.0f,%.0f] dx=%.0f al=%d\n", kindOf(o.fn), o.arg, g.x0, g.x1, g.y0, g.y1, dx, align);
         for (; i < j; ++i) shiftStrip(ram, *order[i], dx);
         if (!text && !mainMenu && w >= 90.0f && h >= 26.0f) g_panels.push_back({g, dx, false});
@@ -520,6 +539,7 @@ void tick(uint8_t *rdram, uint32_t scene) {
     static const bool off = [] { const char *e = std::getenv("PES6_WIDE"); return e && e[0] == '0'; }();
     const float ar = g_ps2xAspect.load(std::memory_order_relaxed);
     const float k = off || ar <= 4.0f / 3.0f ? 1.0f : (4.0f / 3.0f) / ar;
+    g_edge = g_ps2xTouchUi.load(std::memory_order_relaxed) ? 150.0f : 12.0f;
     if (k != g_k) {
         g_k = k;
         rdram[kProjDirty] = 1u;

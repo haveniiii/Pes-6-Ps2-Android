@@ -236,11 +236,11 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int, char *[]) {
     setenv("PS2X_PAD_SCRIPT", pad.c_str(), 0);
     setenv("PS2X_PERF_LOG", "1", 0);  // una línea [perf] cada 5 s en pes6.log
     setenv("PS2X_GS_RENDERER", "vk", 0);
-    setenv("PS2X_GS_SCALE", "1", 0);  // shortcut: escala fija 1x; hacerla elegible cuando haya opciones en el menú
+    setenv("PS2X_GS_SCALE", "2", 0);  // 30 cuadros fijos medidos a 2x/1080 (docs/pantalla-ancha.md). shortcut: escala fija; hacerla elegible cuando haya opciones en el menú
     setenv("PS2X_GS_VARIANTS", "1", 0);  // shader por estado: +-1 nivel de color, pero la GPU deja de ser el limite
     setenv("PS2X_GS_HWLINEAR", "1", 0);  // filtro del sampler y cuentas en 16 bits: hasta 4 niveles de color, ~30 % menos de GPU
     setenv("PS2X_PIPE_CACHE", (dir / "pipelines.bin").c_str(), 0);  // sin esto cada estado nuevo frena ~400 ms
-    setenv("PS2X_PRESENT_H", "540", 0);  // el juego dibuja ~448 lineas; la pantalla escala el resto gratis
+    setenv("PS2X_PRESENT_H", "1080", 0);
     mallopt(M_DECAY_TIME, 1);  // sin esto el asignador hace un madvise por cada buffer liberado (4 % del hilo GS)
     Pes6ProfStart((dir / "pes6.prof").string());
     std::string elf = (disc / "SLES_542.03").string(), isoStr = iso.string();
