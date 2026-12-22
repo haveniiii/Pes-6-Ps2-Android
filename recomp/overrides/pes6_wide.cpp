@@ -236,13 +236,15 @@ const Placed *panelOf(const Box &b) {
 
 uint32_t g_beat = 0;  // vblanks
 
-// Pantallas con un modelo 3D dentro de un recuadro 2D: el modelo no lo corre esta capa, así que el recuadro va donde él queda.
+// Pantallas que no salen con las reglas generales; casi siempre un modelo 3D, que esta capa no corre, dentro de un recuadro 2D.
 // Se reconocen por el objeto del fondo (escena, clave y caja) y desde ahí sus zonas mandan sobre las reglas generales.
-struct Zone { float x0, x1, y0, y1; int to; };  // to: -1 al costado izquierdo, 0 no se corre, 1 a la ventana 3D (que mira x sin angostar)
+struct Zone { float x0, x1, y0, y1; int to; };  // to: -1 al costado izquierdo, 0 no se corre, 1 a la ventana 3D (que mira x sin angostar), 2 al costado derecho
 struct Page { uint32_t scene; float key; Box sign; Zone zones[2]; uint32_t at; };
 Page g_pages[] = {
     {6u, 4875.0f, {272.0f, 502.0f, 108.0f, 410.0f}, {{268.0f, 506.0f, 76.0f, 414.0f, 0}, {}}, 0u},                                   // Edit boots
     {4u, 3000.0f, {22.0f, 497.0f, 83.0f, 401.0f}, {{18.0f, 320.0f, 80.0f, 405.0f, -1}, {320.0f, 501.0f, 80.0f, 405.0f, 1}}, 0u},  // tienda: jugadores
+    {7u, 3750.0f, {32.0f, 482.0f, 240.0f, 318.0f}, {{320.0f, 450.0f, 238.0f, 320.0f, 0}, {30.5f, 476.0f, 342.0f, 446.0f, 0}}, 0u},  // International Challenge: tarjeta y banderas al centro
+    {7u, 4875.0f, {4.0f, 508.0f, 66.0f, 416.0f}, {{3.0f, 260.0f, 95.0f, 440.0f, -1}, {257.0f, 504.0f, 95.0f, 440.0f, 2}}, 0u},     // convocatoria: lista y atributos
 };
 
 void spotPage(const Box &all) {
@@ -260,7 +262,7 @@ const Zone *zoneOf(const Box &b) {
 }
 
 float shiftOf(const Box &b, int align = 1) {
-    if (const Zone *z = zoneOf(b)) return z->to < 0 ? -sideShift() : z->to == 0 ? 0.0f : ((z->x0 + z->x1) * 0.5f - 256.0f) * (1.0f / g_k - 1.0f);
+    if (const Zone *z = zoneOf(b)) return z->to < 0 ? -sideShift() : z->to == 2 ? sideShift() : z->to == 0 ? 0.0f : ((z->x0 + z->x1) * 0.5f - 256.0f) * (1.0f / g_k - 1.0f);
     if (b.y0 >= 438.0f || (g_scene != 5u && b.y1 <= 66.0f && b.x0 < 45.0f)) return 12.0f + 256.0f - 256.0f / g_k;  // pie y título: siempre en la esquina (la formación no tiene título: ahí es el equipo local)
     const Placed *p = panelOf(b);
     if (!p) return looseShift(b);
