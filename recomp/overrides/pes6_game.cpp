@@ -11,6 +11,8 @@
 #include "runtime/ee_scheduler.h"
 #include "runtime/ps2_savestate.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +25,7 @@
 
 extern const pes6::OvlImage *const pes6_all_overlay_images[];
 extern const size_t pes6_all_overlay_images_count;
+extern std::atomic<int64_t> g_we8VblankLateUs;  // EeScheduler.cpp
 
 namespace {
 
@@ -91,6 +94,8 @@ void vsyncCount(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 // 1 = diálogo 50/60 Hz, 2 arranque, 3 título, 4 menús, 9 previa, 8 partido.
 // El runtime da siempre 59,94 vblank/s, así que el juego tiene que ir en NTSC (30 cuadros/s en partido; en PAL iría
 // un 20 % rápido): antes de armar el diálogo se entra a su propio paso "Set NTSC" (bootset.ovl 0x8F85EC) [kilnan].
+uint32_t g_skipCount = 0;
+
 void sceneTick(uint8_t *rdram) {
     const auto word = [rdram](uint32_t a) { uint32_t v; std::memcpy(&v, rdram + a, 4); return v; };
     static uint32_t last[3] = {~0u, ~0u, ~0u};
@@ -100,17 +105,18 @@ void sceneTick(uint8_t *rdram) {
         std::printf("[pes6] escena %u/%u/%u\n", now[0], now[1], now[2]);
         std::fflush(stdout);
     }
-    // Intervalo de cuadro (byte 0x4FDC11): el bucle 0x13AE70 da `intervalo` pasos de lógica por cuadro dibujado
-    // [kilnan]. En partido el juego usa 1 (60 dibujos/s); con 2 dibuja 30 y la lógica sigue a 60 pasos/s.
-    static const uint8_t minInterval = [] {
-        const char *e = std::getenv("PES6_INTERVAL");
-#ifdef __ANDROID__
-        return static_cast<uint8_t>(e ? std::atoi(e) : 2);
-#else
-        return static_cast<uint8_t>(e ? std::atoi(e) : 1);
-#endif
-    }();
-    if (now[0] == 8u && rdram[0x4FDC11u] < minInterval) rdram[0x4FDC11u] = minInterval;
+    // Pasos de lógica reales: 0x510FD4 cuenta las vueltas de la escena. Un partido a 60 dibujos/s puede ir lento igual.
+    static uint32_t ticks = 0, steps = 0;
+    static auto since = std::chrono::steady_clock::now();
+    if (++ticks == 300u) {
+        const auto t = std::chrono::steady_clock::now();
+        const uint32_t frames = word(0x510FD4u);
+        if (frames >= steps)
+            std::printf("[pes6] logica/s=%.1f saltos=%u reloj=%u\n",
+                        (frames - steps) / std::chrono::duration<double>(t - since).count(), g_skipCount, word(0x591E0Cu));
+        std::fflush(stdout);
+        ticks = 0; steps = frames; since = t; g_skipCount = 0;
+    }
     pes6::wide::tick(rdram, now[0]);
     static bool ntscDone = false;
     if (ntscDone || now[0] != 1u || word(0x8FA0A8u) != 4u || word(0x8FA9E8u) != 0u) return;
@@ -119,6 +125,43 @@ void sceneTick(uint8_t *rdram) {
     const uint32_t setNtsc = 9u;
     std::memcpy(rdram + 0x8FA9E8u, &setNtsc, 4);
     std::printf("[pes6] modo de video: NTSC 60 Hz\n");
+}
+
+// Salto de dibujo (idea de we8): el partido avanza un paso por cuadro, así que un cuadro tarde frena el juego. PES6 ya sabe
+// simular un cuadro sin dibujarlo, pero solo lo usa en las escenas 9, 12 y 13 (0x121180): con gp-0x5BEC = 1, 0x120E80 corre
+// solo las tareas que la lógica necesita, y con el bit 0 de 0x3FAE65, 0x1210E0 espera el vblank (0x13EA20) en vez de enviar
+// la imagen (0x13E310). Aquí se decide para la escena 8 cuando el último vblank llegó tarde, desde su fin de cuadro
+// (0x121310), que solo hace algo si 0x591BCF está puesto. PES6_SKIP: 0 nunca, 1 si va tarde (por defecto), 2 uno de cada dos.
+constexpr uint32_t kFrameEnd = 0x121310u, kNoSend = 0x3FAE65u, kModeChange = 0x591BCFu;
+PS2Runtime::RecompiledFunction g_origFrameEnd = nullptr;
+
+void frameEndHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    static const int mode = [] {
+        const char *v = std::getenv("PES6_SKIP"), *u = std::getenv("PS2X_UNTHROTTLED");
+        return v ? std::atoi(v) : (u && *u && *u != '0' ? 0 : 1);  // sin límite de velocidad no existe "tarde"
+    }();
+    constexpr int kMaxRun = 3;
+    constexpr int64_t kLateUs = 4000;
+    static bool skipping = false;
+    static int run = 0;
+    if (ctx->pc != kFrameEnd || mode == 0) return g_origFrameEnd(rdram, ctx, runtime);
+    uint32_t scene;
+    std::memcpy(&scene, rdram + 0x510FD0u, sizeof(scene));
+    const bool wasSkip = skipping;
+    rdram[kNoSend] = 0;
+    skipping = scene == 8u && rdram[kModeChange] == 0 &&
+               (mode == 2 ? !wasSkip : run < kMaxRun && g_we8VblankLateUs.load(std::memory_order_relaxed) > kLateUs);
+    run = skipping ? run + 1 : 0;
+    if (!wasSkip && !skipping) return g_origFrameEnd(rdram, ctx, runtime);
+    if (wasSkip) {  // este cuadro no se armó: no hay nada que enviar
+        rdram[kNoSend] = 1;
+        ++g_skipCount;
+    }
+    if (skipping) {
+        const uint32_t one = 1;
+        std::memcpy(rdram + ((getRegU32(ctx, 28) - 0x5BECu) & kRamMask), &one, sizeof(one));
+    }
+    ctx->pc = getRegU32(ctx, 31);  // si había un cambio de modo pendiente, el original lo atiende en el cuadro siguiente
 }
 
 struct Hle { uint32_t addr; PS2Runtime::RecompiledFunction fn; };
@@ -276,6 +319,8 @@ void applyPes6(PS2Runtime &runtime) {
     runtime.registerFunction(kOvlFinalize, ovlFinalizeHook);
     ps2x::state::setGameHooks({saveGameState, loadGameState});
     for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
+    if (runtime.lookupFunction(kFrameEnd) != frameEndHook) g_origFrameEnd = runtime.lookupFunction(kFrameEnd);
+    runtime.registerFunction(kFrameEnd, frameEndHook);
     pes6::wide::install(runtime);
     std::printf("[pes6] capa del juego aplicada (pid %d): %zu overlays, %zu enlaces\n", static_cast<int>(getpid()),
                 pes6_all_overlay_images_count, sizeof(kHle) / sizeof(kHle[0]));

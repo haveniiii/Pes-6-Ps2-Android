@@ -1,5 +1,10 @@
 # Primer partido de PES6 (PS2) recompilado, Mac y Redmi
 
+> **Corrección (22-12, tarde): estas mediciones son de un juego a media velocidad.** `PES6_INTERVAL=2` no da dos pasos de
+> lógica por cuadro: la función en que se basaba (`0x13AE70`) es un fundido de pantalla. El partido dibujaba 30 cuadros/s y
+> avanzaba 30 pasos/s, la mitad de lo debido. "Lógica ≥ 59,8 pasos/s" medía los vblanks. Se quitó el ajuste; ver
+> `2026-12-22-velocidad-real.md`.
+
 ## Qué lo destrabó
 
 | Síntoma | Causa | Arreglo |
