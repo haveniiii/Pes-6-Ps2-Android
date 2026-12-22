@@ -262,7 +262,13 @@ void shiftStrip(uint8_t *ram, const Strip &s, float dx) {
     eachVertex(ram, s, [&](uint32_t a, float x, float) { setX(ram, a, 256.0f + (x + dx - 256.0f) * g_k); });
 }
 
-bool parked(const Box &b) { return b.x0 > 700.0f || b.x1 < -200.0f || b.y0 > 700.0f || b.y1 < -200.0f; }  // piezas ocultas
+// Piezas que el juego deja fuera del cuadro 4:3 (botones de más, paneles por entrar): en el ancho real quedarían a la vista.
+bool parked(const Box &b) { return b.x0 > 511.0f || b.x1 < 0.0f || b.y0 > 700.0f || b.y1 < -200.0f; }
+
+void coverStrip(uint8_t *ram, const Strip &s) {  // el fondo cubre la pantalla en proporción
+    const float focus = g_lastKey == 20000.0f ? 190.0f : 256.0f;  // en el menú principal, la cara del jugador
+    eachVertex(ram, s, [&](uint32_t a, float, float y) { setY(ram, a, 256.0f + (y - focus) / g_k); });
+}
 
 constexpr uint32_t kInk = 0x0F1C14u, kInkSoft = 0x24382Bu, kGold = 0x46B4F2u, kGoldDark = 0x1C6CA8u;  // 0xBBGGRR
 
@@ -281,7 +287,7 @@ void restyleBar(uint8_t *ram, const Strip &s) {
 
 constexpr float kWide = 440.0f;  // desde aquí un panel ocupa el ancho entero
 
-void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
+void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
     const bool mainMenu = g_scene == 4u && g_lastKey > 19000.0f && g_lastKey < 20000.0f;  // logo y modos: una columna a la izquierda
     const float menuColumn = g_edge > 20.0f ? std::min(150.0f - 56.0f + 256.0f - 256.0f / g_k, 0.0f) : -118.0f;
     std::vector<Strip> strips = stripsOf(ram, o.start, to);
@@ -292,7 +298,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
         b.x0 = float(x & 0x7FFu); b.x1 = float((x >> 16) & 0x7FFu); b.y0 = float(y & 0x7FFu) * 1.0f + 32.0f; b.y1 = float((y >> 16) & 0x7FFu) + 32.0f;
         if (b.x0 < 2.0f && b.x1 > 508.0f) return;
         const Placed *p = panelOf(b);
-        const bool whole = p && p->fluid && b.x1 - b.x0 >= kWide;  // recorta la tabla entera: se ensancha con ella
+        const bool whole = p && p->fluid;  // dentro de una tabla ensanchada, cada borde se corre como lo que hay en él
         const float dx = shiftOf(b);
         const auto at = [&](float v) { return uint32_t(std::clamp(std::lround(256.0f + (v + (whole ? fluidShift(*p, v) : dx) - 256.0f) * g_k), 0l, 511l)); };
         const uint32_t v = at(b.x0) | (at(b.x1) << 16);
@@ -301,17 +307,34 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
     // Grupos de tiras separados por más de 60 puntos: una misma lista puede traer lo de los dos equipos.
     std::vector<const Strip *> order;
     for (const Strip &s : strips) {
-        if (parked(s.b)) shiftStrip(ram, s, 0.0f);
+        if (parked(s.b)) eachVertex(ram, s, [&](uint32_t a, float, float) { setX(ram, a, 2200.0f); });
         else order.push_back(&s);
     }
+    // Fondo con cosas encima en un mismo objeto (Liga Máster): cubre la pantalla solo lo que llega de arriba abajo.
+    Box all;
+    for (const Strip *t : order) join(all, t->b);
+    if (o.fn != 0x1DEA50u && all.x0 <= 1.0f && all.x1 >= 511.0f)
+        std::erase_if(order, [&](const Strip *t) {
+            if (t->b.y1 - t->b.y0 < 400.0f || (t->b.x0 > 1.0f && t->b.x1 < 511.0f)) return false;
+            coverStrip(ram, *t);
+            return true;
+        });
     // Si el objeto trae además una franja que nace en un costado (el título), esa banda va por su lado.
     Box bar;
     for (const Strip *t : order)
         if (t->b.y1 - t->b.y0 < 60.0f && (t->b.x0 <= 1.0f) != (t->b.x1 >= 511.0f) && t->b.x1 - t->b.x0 >= kBandPiece) join(bar, t->b);
     const auto inBar = [&bar](const Strip *t) { return bar.n && t->b.y0 > bar.y0 - 2.0f && t->b.y1 < bar.y1 + 2.0f; };
+    // Una caja centrada que pisa una tarjeta de un costado (Liga Máster): cada una por su lado.
+    const auto centred = [](const Strip *t) { const float w = t->b.x1 - t->b.x0; return std::fabs(t->b.x0 + t->b.x1 - 512.0f) < 3.0f && w >= 90.0f && w < kWide; };
+    Box mid, rest;
+    for (const Strip *t : order)
+        if (!inBar(t)) join(centred(t) ? mid : rest, t->b);
+    const bool split = mid.n && rest.x1 - rest.x0 >= 90.0f &&
+                       ((rest.x0 < 45.0f && rest.x0 < mid.x0 && rest.x1 < 340.0f) || (rest.x1 > 467.0f && rest.x1 > mid.x1 && rest.x0 > 160.0f));
+    const auto part = [&](const Strip *t) { return inBar(t) ? 0 : split && centred(t) ? 1 : 2; };
     std::sort(order.begin(), order.end(), [&](const Strip *a, const Strip *b) {
-        const bool pa = inBar(a), pb = inBar(b);
-        return pa != pb ? pa : a->b.x0 < b->b.x0;
+        const int pa = part(a), pb = part(b);
+        return pa != pb ? pa < pb : a->b.x0 < b->b.x0;
     });
     for (size_t i = 0; i < order.size();) {
         Box g = order[i]->b;
@@ -320,7 +343,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
         touch(g);
         float hole = 0.0f;  // el mayor hueco entre piezas: una tabla no tiene, una hilera de tarjetas sí
         size_t j = i + 1;
-        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f && inBar(order[j]) == inBar(order[i])) {
+        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f && part(order[j]) == part(order[i])) {
             hole = std::max(hole, order[j]->b.x0 - g.x1);
             touch(order[j]->b);
             join(g, order[j++]->b);
@@ -329,8 +352,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
         const bool text = o.fn == 0x1DEA50u;
         const bool across = !text && g.x0 <= 1.0f && g.x1 >= 511.0f;
         if (across && h >= 400.0f) {  // fondo: cubre la pantalla en proporción, se recorta arriba y abajo
-            const float focus = g_lastKey == 20000.0f ? 190.0f : 256.0f;  // en el menú principal, la cara del jugador
-            for (; i < j; ++i) eachVertex(ram, *order[i], [&](uint32_t a, float, float y) { setY(ram, a, 256.0f + (y - focus) / g_k); });
+            for (; i < j; ++i) coverStrip(ram, *order[i]);
             continue;
         }
         if (across) {
@@ -367,7 +389,13 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to) {
             }
         }
         const int align = text ? ram[(o.arg & kRamMask) + 0x75u] & 0xFu : 1;  // TextObject: 0 izquierda, 1 centro, 2 derecha [kilnan]
-        const float dx = mainMenu ? menuColumn : shiftOf(g, align);
+        // Una barra de desplazamiento suelta va con la lista de su izquierda. Si se dibuja antes que ella, es el objeto que sigue.
+        Box where = g;
+        if (!text && w <= 12.0f && h >= 150.0f && !panelOf(g)) {
+            if (next.n && std::fabs(next.x1 - g.x0) < 6.0f) where = next;
+            else where.x0 -= 110.0f, where.x1 = g.x0;
+        }
+        const float dx = mainMenu ? menuColumn : shiftOf(where, align);
         if (g_dump) std::fprintf(g_dump, "@ %s arg=%06x x[%.0f,%.0f] y[%.0f,%.0f] dx=%.0f al=%d\n", kindOf(o.fn), o.arg, g.x0, g.x1, g.y0, g.y1, dx, align);
         for (; i < j; ++i) shiftStrip(ram, *order[i], dx);
         if (!text && !mainMenu && w >= 90.0f && h >= 26.0f) g_panels.push_back({g, dx, false});
@@ -495,7 +523,7 @@ void place(uint8_t *ram, uint32_t end) {
         g_lastKey = key;
         const bool hud = g_scene == 8u && o.fn == 0x1ECAA0u && (key == 4250.0f || key == 4251.0f);
         if (hud) placeHud(ram, o, to, key == 4251.0f);
-        else placeObject(ram, o, to);
+        else placeObject(ram, o, to, i + 1 < g_objects.size() ? boxOf(ram, to, i + 2 < g_objects.size() ? g_objects[i + 2].start : end) : Box{});
     }
 }
 
