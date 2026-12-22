@@ -239,18 +239,21 @@ uint32_t g_beat = 0;  // vblanks
 // Pantallas que no salen con las reglas generales; casi siempre un modelo 3D, que esta capa no corre, dentro de un recuadro 2D.
 // Se reconocen por el objeto del fondo (escena, clave y caja) y desde ahí sus zonas mandan sobre las reglas generales.
 struct Zone { float x0, x1, y0, y1; int to; };  // to: -1 al costado izquierdo, 0 no se corre, 1 a la ventana 3D (que mira x sin angostar), 2 al costado derecho
-struct Page { uint32_t scene; float key; Box sign; Zone zones[2]; uint32_t at; };
+struct Page { uint32_t scene; float key; Box sign;  // sign.x0 < 0: de cualquier ancho
+              Zone zones[2]; uint32_t at; };
 Page g_pages[] = {
     {6u, 4875.0f, {272.0f, 502.0f, 108.0f, 410.0f}, {{268.0f, 506.0f, 76.0f, 414.0f, 0}, {}}, 0u},                                   // Edit boots
     {4u, 3000.0f, {22.0f, 497.0f, 83.0f, 401.0f}, {{18.0f, 320.0f, 80.0f, 405.0f, -1}, {320.0f, 501.0f, 80.0f, 405.0f, 1}}, 0u},  // tienda: jugadores
     {7u, 3750.0f, {32.0f, 482.0f, 240.0f, 318.0f}, {{320.0f, 450.0f, 238.0f, 320.0f, 0}, {30.5f, 476.0f, 342.0f, 446.0f, 0}}, 0u},  // International Challenge: tarjeta y banderas al centro
     {7u, 4875.0f, {4.0f, 508.0f, 66.0f, 416.0f}, {{3.0f, 260.0f, 95.0f, 440.0f, -1}, {257.0f, 504.0f, 95.0f, 440.0f, 2}}, 0u},     // convocatoria: lista y atributos
+    {7u, 4000.0f, {112.0f, 160.0f, 148.0f, 218.0f}, {{0.0f, 512.0f, 68.0f, 440.0f, 0}, {}}, 0u},                                  // calendario: casillas sueltas
+    {7u, 4875.0f, {-1.0f, -1.0f, 120.0f, 416.0f}, {{0.0f, 512.0f, 100.0f, 438.0f, 0}, {}}, 0u},                                    // llave de copa: los cruces, de 8 o 16 equipos
 };
 
 void spotPage(const Box &all) {
     const auto near = [](float a, float b) { return std::fabs(a - b) < 2.0f; };
     for (Page &p : g_pages)
-        if (p.scene == g_scene && p.key == g_lastKey && near(p.sign.x0, all.x0) && near(p.sign.x1, all.x1) && near(p.sign.y0, all.y0) && near(p.sign.y1, all.y1)) p.at = g_beat;
+        if (p.scene == g_scene && p.key == g_lastKey && (p.sign.x0 < 0.0f || (near(p.sign.x0, all.x0) && near(p.sign.x1, all.x1))) && near(p.sign.y0, all.y0) && near(p.sign.y1, all.y1)) p.at = g_beat;
 }
 
 const Zone *zoneOf(const Box &b) {

@@ -57,4 +57,9 @@ de 181 ms a los 145 s de partido. Causa sin confirmar: se sospecha de la compila
 
 ## Sin comprobar
 
-Entretiempo, resultado final, Copa, Liga Máster por dentro, International Challenge y PES-Shop.
+Revisado en el Mac el 22-12-2026: entretiempo, resultado, Copa, Liga, Liga Máster, International Challenge, Random Selection,
+Training, Edit, Options y PES-Shop. Sin revisar: la fase de grupos de una copa, las llaves de 32, las negociaciones de Liga Máster
+con una oferta en curso y el editor de emblemas.
+
+Las pantallas que no salen con las reglas generales están en `g_pages` (`pes6_wide.cpp`): se reconocen por un objeto suyo
+(escena, clave y caja) y desde ahí sus zonas mandan.
