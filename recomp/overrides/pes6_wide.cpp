@@ -228,22 +228,39 @@ const Placed *panelOf(const Box &b) {
     const float cx = (b.x0 + b.x1) * 0.5f, cy = (b.y0 + b.y1) * 0.5f;
     for (size_t i = g_panels.size(); i-- > 0;) {
         const Placed &p = g_panels[i];
+        if (p.b.y1 > 480.0f && b.y0 >= 414.0f) continue;  // lista que sigue fuera de la pantalla: lo de abajo es la barra de ayuda
         if (cx > p.b.x0 - 4.0f && cx < p.b.x1 + 4.0f && cy > p.b.y0 - 4.0f && cy < p.b.y1 + 4.0f && b.x1 - b.x0 <= p.b.x1 - p.b.x0 + 24.0f) return &p;
     }
     return nullptr;
 }
 
-uint32_t g_beat = 0, g_bootsAt = 0;  // vblanks, y el último en que se dibujó el recuadro de los botines
+uint32_t g_beat = 0;  // vblanks
 
-// El recuadro de Edit boots es el fondo de un botín 3D, que no se corre: el recuadro y su encabezado se quedan con él.
-bool bootsPanel(const Box &b) {
-    if (g_scene != 6u || b.x0 < 270.0f || b.x1 > 504.0f) return false;
-    if (g_lastKey == 4875.0f && b.x0 < 274.0f && b.x1 > 500.0f && b.y0 > 104.0f && b.y0 < 112.0f) { g_bootsAt = g_beat; return true; }
-    return (g_lastKey == 4750.0f || g_lastKey == 4725.0f) && b.y0 > 76.0f && b.y1 <= 101.0f && g_bootsAt && g_beat - g_bootsAt <= 4u;
+// Pantallas con un modelo 3D dentro de un recuadro 2D: el modelo no lo corre esta capa, así que el recuadro va donde él queda.
+// Se reconocen por el objeto del fondo (escena, clave y caja) y desde ahí sus zonas mandan sobre las reglas generales.
+struct Zone { float x0, x1, y0, y1; int to; };  // to: -1 al costado izquierdo, 0 no se corre, 1 a la ventana 3D (que mira x sin angostar)
+struct Page { uint32_t scene; float key; Box sign; Zone zones[2]; uint32_t at; };
+Page g_pages[] = {
+    {6u, 4875.0f, {272.0f, 502.0f, 108.0f, 410.0f}, {{268.0f, 506.0f, 76.0f, 414.0f, 0}, {}}, 0u},                                   // Edit boots
+    {4u, 3000.0f, {22.0f, 497.0f, 83.0f, 401.0f}, {{18.0f, 320.0f, 80.0f, 405.0f, -1}, {320.0f, 501.0f, 80.0f, 405.0f, 1}}, 0u},  // tienda: jugadores
+};
+
+void spotPage(const Box &all) {
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 2.0f; };
+    for (Page &p : g_pages)
+        if (p.scene == g_scene && p.key == g_lastKey && near(p.sign.x0, all.x0) && near(p.sign.x1, all.x1) && near(p.sign.y0, all.y0) && near(p.sign.y1, all.y1)) p.at = g_beat;
+}
+
+const Zone *zoneOf(const Box &b) {
+    for (const Page &p : g_pages)
+        if (p.scene == g_scene && p.at && g_beat - p.at <= 4u)
+            for (const Zone &z : p.zones)
+                if (b.x0 >= z.x0 && b.x1 <= z.x1 && b.y0 >= z.y0 && b.y1 <= z.y1) return &z;
+    return nullptr;
 }
 
 float shiftOf(const Box &b, int align = 1) {
-    if (bootsPanel(b)) return 0.0f;
+    if (const Zone *z = zoneOf(b)) return z->to < 0 ? -sideShift() : z->to == 0 ? 0.0f : ((z->x0 + z->x1) * 0.5f - 256.0f) * (1.0f / g_k - 1.0f);
     if (b.y0 >= 438.0f || (g_scene != 5u && b.y1 <= 66.0f && b.x0 < 45.0f)) return 12.0f + 256.0f - 256.0f / g_k;  // pie y título: siempre en la esquina (la formación no tiene título: ahí es el equipo local)
     const Placed *p = panelOf(b);
     if (!p) return looseShift(b);
@@ -308,6 +325,11 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
         b.x0 = float(x & 0x7FFu); b.x1 = float((x >> 16) & 0x7FFu); b.y0 = float(y & 0x7FFu) * 1.0f + 32.0f; b.y1 = float((y >> 16) & 0x7FFu) + 32.0f;
         if (b.x0 < 2.0f && b.x1 > 508.0f) return;
         const Placed *p = panelOf(b);
+        if (!p && b.x1 - b.x0 >= kWide) {  // llega antes que su tabla: solo importa el corte de arriba y abajo
+            const uint32_t full = 511u << 16;
+            std::memcpy(ram + a, &full, 4);
+            return;
+        }
         const bool whole = p && p->fluid;  // dentro de una tabla ensanchada, cada borde se corre como lo que hay en él
         const float dx = shiftOf(b);
         const auto at = [&](float v) { return uint32_t(std::clamp(std::lround(256.0f + (v + (whole ? fluidShift(*p, v) : dx) - 256.0f) * g_k), 0l, 511l)); };
@@ -323,6 +345,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
     // Fondo con cosas encima en un mismo objeto (Liga Máster): cubre la pantalla solo lo que llega de arriba abajo.
     Box all;
     for (const Strip *t : order) join(all, t->b);
+    spotPage(all);
     if (o.fn != 0x1DEA50u && all.x0 <= 1.0f && all.x1 >= 511.0f)
         std::erase_if(order, [&](const Strip *t) {
             if (t->b.y1 - t->b.y0 < 400.0f || (t->b.x0 > 1.0f && t->b.x1 < 511.0f)) return false;
@@ -353,7 +376,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
         touch(g);
         float hole = 0.0f;  // el mayor hueco entre piezas: una tabla no tiene, una hilera de tarjetas sí
         size_t j = i + 1;
-        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f && part(order[j]) == part(order[i])) {
+        while (j < order.size() && order[j]->b.x0 <= g.x1 + 60.0f && part(order[j]) == part(order[i]) && zoneOf(order[j]->b) == zoneOf(order[i]->b)) {
             hole = std::max(hole, order[j]->b.x0 - g.x1);
             touch(order[j]->b);
             join(g, order[j++]->b);
@@ -383,8 +406,10 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
             }
             continue;
         }
-        if (!text && w >= kWide && hole < 5.0f) {  // tabla ancha, o una fila suya
-            const Placed fluid{g, 0.0f, true};
+        const Placed *table = text ? nullptr : panelOf(g);
+        const bool row = table && table->fluid && w >= 0.9f * (table->b.x1 - table->b.x0);  // va de lado a lado de su tabla
+        if (!text && (w >= kWide || row) && hole < 5.0f) {  // tabla ancha, o una fila suya
+            const Placed fluid{row ? Box{table->b.x0, table->b.x1, g.y0, g.y1, g.n} : g, 0.0f, true};
             for (; i < j; ++i) eachVertex(ram, *order[i], [&](uint32_t a, float x, float) { setX(ram, a, 256.0f + (x + fluidShift(fluid, x) - 256.0f) * g_k); });
             g_panels.push_back(fluid);
             continue;
