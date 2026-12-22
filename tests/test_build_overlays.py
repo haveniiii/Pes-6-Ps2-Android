@@ -86,6 +86,13 @@ class FunctionStartsTest(unittest.TestCase):
         self.assertEqual([a for a in got if a in (LO + 2, HI, LO - 4)], [])
 
 
+class OutsideReferencesTest(unittest.TestCase):
+    def test_jal_tail_call_and_code_pointer(self):
+        code = words([jal(0x99D000), NOP, (2 << 26) | (0x99D3C0 >> 2), NOP,
+                      0x3C02009A, 0x24428000])          # lui v0,0x9a; addiu v0,v0,-0x8000
+        self.assertEqual(bo.outside_references(code, LO), {0x99D000, 0x99D3C0, 0x998000})
+
+
 class CsvTest(unittest.TestCase):
     def test_rows_cover_until_next_start(self):
         csv = bo.functions_csv([LO, LO + 0x18], HI, "ovl15_")

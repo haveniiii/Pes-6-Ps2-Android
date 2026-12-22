@@ -213,6 +213,12 @@ def code_end(img, base):
     raise ValueError("sin 'jr ra' en la imagen")
 
 
+def outside_references(code, base):
+    """Lo que el código de una imagen puede invocar en otra: jal, saltos de cola `j` y punteros lui+addiu.
+    (La pausa del partido es `j 0x99d3c0` de training_free a game: sin entrada, moría el hilo principal.)"""
+    return jal_targets(code, base) | _j_targets(code, base) | _code_pointers(code)
+
+
 def resident_targets(elf, base):
     """Destinos de jal y j de todo el código del residente: las tablas de stubs (`j x; nop...`) entran
     a funciones de overlay que nadie más llama (bug 003, 0x264B20 -> 0xB5A6A0)."""
@@ -235,14 +241,14 @@ def main(disc_dir, out_root, tools_build):
     analyzer = os.path.join(tools_build, "ps2xAnalyzer", "ps2_analyzer")
     recomp = os.path.join(tools_build, "ps2xRecomp", "ps2_recomp")
 
-    # jal desde el residente y desde todos los overlays
+    # llamadas, saltos de cola y punteros desde el residente y desde todos los overlays
     base, elf = _elf_load(os.path.join(disc_dir, "SLES_542.03"))
-    extra = resident_targets(elf, base)
+    extra = resident_targets(elf, base) | _code_pointers(elf[:code_end(elf, base) - base])
     images = {}
     for j in jobs:
         vaddr, img = _elf_load(j["elf"])
         images[j["id"]] = (vaddr, img)
-        extra |= jal_targets(img[j["code"][0] - vaddr:j["code"][1] - vaddr], j["code"][0])
+        extra |= outside_references(img[j["code"][0] - vaddr:j["code"][1] - vaddr], j["code"][0])
         extra |= _data_words(img[j["code"][1] - vaddr:])
     # tablas de callbacks del residente que apuntan a funciones de overlay (p. ej. 0xBC2E50 de game)
     extra |= _data_words(elf[code_end(elf, base) - base:])

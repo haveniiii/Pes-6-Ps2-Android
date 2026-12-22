@@ -99,6 +99,17 @@ void sceneTick(uint8_t *rdram) {
         std::printf("[pes6] escena %u/%u/%u\n", now[0], now[1], now[2]);
         std::fflush(stdout);
     }
+    // Intervalo de cuadro (byte 0x4FDC11): el bucle 0x13AE70 da `intervalo` pasos de lógica por cuadro dibujado
+    // [kilnan]. En partido el juego usa 1 (60 dibujos/s); con 2 dibuja 30 y la lógica sigue a 60 pasos/s.
+    static const uint8_t minInterval = [] {
+        const char *e = std::getenv("PES6_INTERVAL");
+#ifdef __ANDROID__
+        return static_cast<uint8_t>(e ? std::atoi(e) : 2);
+#else
+        return static_cast<uint8_t>(e ? std::atoi(e) : 1);
+#endif
+    }();
+    if (now[0] == 8u && rdram[0x4FDC11u] < minInterval) rdram[0x4FDC11u] = minInterval;
     static bool ntscDone = false;
     if (ntscDone || now[0] != 1u || word(0x8FA0A8u) != 4u || word(0x8FA9E8u) != 0u) return;
     ntscDone = true;

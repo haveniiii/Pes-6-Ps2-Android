@@ -21,7 +21,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I quita el dir del script
-from build_overlays import JR_RA, _elf_load, _j_targets, code_end, delay_slot_returns, find_function_starts, jal_targets, plan_jobs  # noqa: E402
+from build_overlays import JR_RA, _code_pointers, _elf_load, _j_targets, code_end, delay_slot_returns, find_function_starts, jal_targets, plan_jobs  # noqa: E402
 
 BASE = 0x100000  # SLES_542.03: un único PT_LOAD RWX con texto y datos
 
@@ -66,11 +66,13 @@ def stub_table_starts(code, base):
     return {a for a in stubs if a - 16 in s or a + 16 in s}
 
 
-def functions_csv(img, base, entry, known, extra=frozenset()):
+def functions_csv(img, base, entry, known, extra=frozenset(), pointers=frozenset()):
     """CSV Name,Start,End,Size: inicios del analizador (`known`) ∪ heurísticos, en [entry, fin de código).
-    `extra`: destinos de jal desde los overlays (funciones del residente que solo ellos llaman)."""
+    `extra`: destinos de jal desde los overlays (funciones del residente que solo ellos llaman).
+    `pointers`: constantes que arman los overlays; solo cuentan si caen donde puede empezar una función."""
     end = code_end(img, base)
-    starts = set(find_function_starts(img[entry - base:end - base], entry, img[end - base:], set(extra)))
+    starts = set(find_function_starts(img[entry - base:end - base], entry, img[end - base:],
+                                     set(extra) | set(pointers)))
     starts |= {a for a in known if entry <= a < end}
     # Un salto desde otra imagen solo puede caer en una entrada real, aunque sea a media función.
     starts |= {a for a in extra if entry <= a < end and a % 4 == 0}
@@ -83,19 +85,20 @@ def functions_csv(img, base, entry, known, extra=frozenset()):
     return "\n".join(rows) + "\n"
 
 
-def overlay_jal_targets(disc_dir):
-    """Destinos de jal y j de todos los overlays del disco (vacío si no hay manifest)."""
+def overlay_references(disc_dir):
+    """(destinos de jal y j, punteros armados en el código) de todos los overlays del disco."""
     path = os.path.join(disc_dir, "manifest.json")
     if not os.path.exists(path):
-        return set()
+        return set(), set()
     with open(path) as f:
         jobs = plan_jobs(json.load(f), os.path.join(disc_dir, "ovl"), "")
-    out = set()
+    out, pointers = set(), set()
     for j in jobs:
         vaddr, img = _elf_load(j["elf"])
         code = img[j["code"][0] - vaddr:j["code"][1] - vaddr]
         out |= jal_targets(code, j["code"][0]) | _j_targets(code, j["code"][0])
-    return out
+        pointers |= _code_pointers(code)
+    return out, pointers
 
 
 def widen_table(register_cpp, end):
@@ -140,7 +143,8 @@ if __name__ == "__main__":
             img, base, entry = load_image(f.read())
         assert base == BASE, hex(base)
         with open(dst, "w") as f:
-            f.write(functions_csv(img, base, entry, known_starts(prev_out), overlay_jal_targets(os.path.dirname(elf))))
+            f.write(functions_csv(img, base, entry, known_starts(prev_out),
+                                  *overlay_references(os.path.dirname(elf))))
         sys.exit(0)
     if len(sys.argv) < 5:
         sys.exit(__doc__)
