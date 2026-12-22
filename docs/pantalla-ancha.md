@@ -49,9 +49,11 @@ Por defecto 2× (`PS2X_GS_SCALE=2`) y 1080 líneas (`PS2X_PRESENT_H=1080`). Part
 |---|---|---|---|---|---|
 | 1.ª a 2× | 355 s | 29,83 | 3 de 71 | 49,4 | 7 |
 | 2.ª a 2× | 290 s | 30,00 | 0 de 58 | 59,9 | 0 |
+| Versión final, con L1/L2/R1/R2 | 255 s | 29,96 | 1 de 51 (28,9) | 56,6 | 1 |
 
-Los bajones de la primera no se repitieron. La explicación probable, sin confirmar, es la compilación inicial de shaders,
-que después queda en `pipelines.bin`. Las dos pasadas son anteriores a los botones L2/R2 y a los márgenes de los menús.
+Las dos primeras pasadas son anteriores a los botones L2/R2 y a los márgenes de los menús. La final trae un tirón aislado
+de 181 ms a los 145 s de partido. Causa sin confirmar: se sospecha de la compilación de shaders que aún no estaban en
+`pipelines.bin`. Máximo del teléfono: 65,7 °C.
 
 ## Sin comprobar
 
