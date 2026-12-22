@@ -3,6 +3,7 @@
 // (mismas librerías, 100 % de coincidencia); las que llevan [kilnan] las identificó github.com/kilnan/pes6-recomp (GPL-3.0).
 #include "game_overrides.h"
 #include "pes6_overlays.h"
+#include "pes6_wide.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "ps2_stubs.h"
@@ -110,6 +111,7 @@ void sceneTick(uint8_t *rdram) {
 #endif
     }();
     if (now[0] == 8u && rdram[0x4FDC11u] < minInterval) rdram[0x4FDC11u] = minInterval;
+    pes6::wide::tick(rdram, now[0]);
     static bool ntscDone = false;
     if (ntscDone || now[0] != 1u || word(0x8FA0A8u) != 4u || word(0x8FA9E8u) != 0u) return;
     ntscDone = true;
@@ -274,6 +276,7 @@ void applyPes6(PS2Runtime &runtime) {
     runtime.registerFunction(kOvlFinalize, ovlFinalizeHook);
     ps2x::state::setGameHooks({saveGameState, loadGameState});
     for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
+    pes6::wide::install(runtime);
     std::printf("[pes6] capa del juego aplicada (pid %d): %zu overlays, %zu enlaces\n", static_cast<int>(getpid()),
                 pes6_all_overlay_images_count, sizeof(kHle) / sizeof(kHle[0]));
     std::fflush(stdout);

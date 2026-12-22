@@ -269,7 +269,7 @@ public class Pes6Activity extends SDLActivity {
 
         private void ctlDefault(int c, float[] out) {
             final float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
-            if (c >= C_SELECT) { out[0] = c == C_SELECT ? 0.485f : 0.560f; out[1] = 0.93f; return; }
+            if (c >= C_SELECT) { out[0] = c == C_SELECT ? 0.435f : 0.565f; out[1] = 0.055f; return; }  // a los lados del engranaje: abajo va el radar
             out[0] = (w - BTN[c][0] * h) / w;
             out[1] = BTN[c][1];
         }

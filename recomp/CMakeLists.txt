@@ -89,6 +89,7 @@ set(PES6_MAIN_SRC
     main.cpp
     overrides/pes6_game.cpp
     overrides/pes6_overlays.cpp
+    overrides/pes6_wide.cpp
     "${PES6_GEN_DIR}/ovl/pes6_ovl_images.cpp"
 )
 if(ANDROID)  # SDLActivity carga libmain.so y llama a SDL_main (main.cpp)
