@@ -27,6 +27,7 @@
 extern const pes6::OvlImage *const pes6_all_overlay_images[];
 extern const size_t pes6_all_overlay_images_count;
 extern std::atomic<int64_t> g_we8VblankLateUs;  // EeScheduler.cpp
+extern std::atomic<float> g_ps2xMovieRows;      // gs_vk_present.cpp
 
 namespace {
 
@@ -261,11 +262,37 @@ const Hle kHle[] = {
     {0x2FAA80u, &leaf<ret0>},
     {0x2FAA90u, &leaf<ret0>},
     {0x10E1C8u, &leaf<retMinus1>},  // sceSifSearchModuleByName("dev9"): sin adaptador de red [kilnan]
-    // shortcut: sin vídeos (0x135840 es el bucle del reproductor [kilnan]); quitar cuando el IPU/MPEG quede bien
-    {0x135840u, &leaf<ret0>},
     {0x106850u, &leaf<kputs>},
     {0x14AAA0u, &leaf<vsyncCount>},
 };
+
+// Vídeo (0x135C40): el hilo principal (prioridad 21) alimenta al decodificador (41) sin ceder nunca. En la consola se
+// bloquea leyendo el disco [kilnan]; acá la lectura es inmediata y el decodificador no corría. Durante el bucle el
+// principal baja a 41, y sus RotateThreadReadyQueue(41) reparten el tiempo de verdad.
+constexpr uint32_t kMovieLoop = 0x135840u, kMovieCleanup = 0x135370u;  // [kilnan] el bucle
+constexpr int kMoviePriority = 41;
+PS2Runtime::RecompiledFunction g_origMovieLoop = nullptr, g_origMovieCleanup = nullptr;
+int g_moviePriority = -1;  // la que tenía el principal; -1 = sin vídeo
+
+void movieLoopHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    if (ctx->pc == kMovieLoop && g_moviePriority < 0) {
+        runtime->eeScheduler().changePriority(0, kMoviePriority, true, g_moviePriority);
+        runtime->eeScheduler().setRotateSkipLimit(8000u);  // ~27 us: saltar al próximo evento dejaría sin tiempo a la decodificación
+        g_ps2xMovieRows.store(320.0f / 448.0f, std::memory_order_relaxed);  // 640x320 centrado en 640x448
+    }
+    g_origMovieLoop(rdram, ctx, runtime);
+}
+
+void movieCleanupHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    if (ctx->pc == kMovieCleanup && g_moviePriority >= 0) {
+        int old = 0;
+        runtime->eeScheduler().changePriority(0, g_moviePriority, true, old);
+        runtime->eeScheduler().setRotateSkipLimit(UINT32_MAX);
+        g_ps2xMovieRows.store(0.0f, std::memory_order_relaxed);
+        g_moviePriority = -1;
+    }
+    g_origMovieCleanup(rdram, ctx, runtime);
+}
 
 PS2Runtime::RecompiledFunction g_origFinalize = nullptr;
 std::unique_ptr<pes6::OverlayManager> g_overlays;
@@ -323,9 +350,16 @@ void applyPes6(PS2Runtime &runtime) {
     if (runtime.lookupFunction(kOvlFinalize) != ovlFinalizeHook) g_origFinalize = runtime.lookupFunction(kOvlFinalize);
     runtime.registerFunction(kOvlFinalize, ovlFinalizeHook);
     ps2x::state::setGameHooks({saveGameState, loadGameState});
-    const bool movies = std::getenv("PES6_MOVIES") != nullptr;
-    for (const Hle &h : kHle)
-        if (!movies || h.addr != 0x135840u) runtime.registerFunction(h.addr, h.fn);
+    for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
+    const char *movies = std::getenv("PES6_MOVIES");  // 0: sin vídeo de introducción (pruebas de menús)
+    if (movies && movies[0] == '0') {
+        runtime.registerFunction(kMovieLoop, &leaf<ret0>);
+    } else {
+        if (runtime.lookupFunction(kMovieLoop) != movieLoopHook) g_origMovieLoop = runtime.lookupFunction(kMovieLoop);
+        if (runtime.lookupFunction(kMovieCleanup) != movieCleanupHook) g_origMovieCleanup = runtime.lookupFunction(kMovieCleanup);
+        runtime.registerFunction(kMovieLoop, movieLoopHook);
+        runtime.registerFunction(kMovieCleanup, movieCleanupHook);
+    }
     if (runtime.lookupFunction(kFrameEnd) != frameEndHook) g_origFrameEnd = runtime.lookupFunction(kFrameEnd);
     runtime.registerFunction(kFrameEnd, frameEndHook);
     pes6::wide::install(runtime);

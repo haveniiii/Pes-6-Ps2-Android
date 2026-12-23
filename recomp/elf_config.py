@@ -21,7 +21,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I quita el dir del script
-from build_overlays import JR_RA, _code_pointers, _elf_load, _j_targets, code_end, delay_slot_returns, find_function_starts, jal_targets, plan_jobs  # noqa: E402
+from build_overlays import JR_RA, VIDEO_STUB, _code_pointers, _elf_load, _j_targets, code_end, delay_slot_returns, find_function_starts, jal_targets, plan_jobs  # noqa: E402
 
 BASE = 0x100000  # SLES_542.03: un único PT_LOAD RWX con texto y datos
 
@@ -53,6 +53,7 @@ def make_config(toml_text, elf, out_dir, stubs=(), ghidra_map=""):
     # Ni sceSd*: PES6 inicia libsd con sceSdRemote(rSdInit) y el stub contesta sin avisar al IOP (la SPU2
     # queda sin arrancar y la carga de sonido no termina). El código del juego llama por RPC a SDRDRV.IRX.
     found = [s for s in found if not s.startswith("sceSd")]
+    found = [s for s in found if not VIDEO_STUB.match(s)]
     out = _set_list(out, "stubs", list(dict.fromkeys(found + list(stubs))))
     return out
 

@@ -137,8 +137,13 @@ def functions_csv(starts, code_hi, prefix):
     return "\n".join(rows) + "\n"
 
 
+# libmpeg/libipu: el runtime trae sustitutos parciales (y con direcciones de otro juego) que nunca decodifican;
+# el código del disco corre bien sobre el IPU emulado (ps2_ipu.cpp).
+VIDEO_STUB = re.compile(r"_?sce(Mpeg|Ipu)")
+
+
 def patch_config(toml_text, input_path, output_dir, csv_path):
-    out = toml_text
+    out = re.sub(rf'(?m)^\s*"{VIDEO_STUB.pattern}\w*@0x\w+",\n', "", toml_text)
     for key, val in (("input", input_path), ("output", output_dir), ("ghidra_output", csv_path)):
         out, n = re.subn(rf'(?m)^{key}\s*=\s*".*"$', f'{key} = "{val}"', out, count=1)
         if n != 1:

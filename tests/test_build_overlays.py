@@ -118,6 +118,10 @@ class PatchConfigTest(unittest.TestCase):
         self.assertIn("single_file_output = false", out)
         self.assertNotIn('"out/"', out)
 
+    def test_video_stubs_dropped(self):  # libmpeg del juego sobre el IPU emulado, no el sustituto del runtime
+        toml = self.TOML + 'stubs = [\n  "sceMpegInit@0x008FBAC0",\n  "_sceMpegFlush@0x008FCB88",\n  "sceCdRead@0x00123456",\n]\n'
+        self.assertIn('stubs = [\n  "sceCdRead@0x00123456",\n]', bo.patch_config(toml, "/a", "/b/", "/c"))
+
     def test_missing_key_is_error(self):
         with self.assertRaises(ValueError):
             bo.patch_config("[general]\n", "/a", "/b", "/c")

@@ -51,6 +51,11 @@ class SlusConfigTest(unittest.TestCase):
         out = elf_config.make_config(toml, "/a", "/b/")
         self.assertIn('stubs = [\n  "sceCdRead@0x00123456",\n]', out)
 
+    def test_video_stubs_dropped(self):
+        toml = TOML.replace('stubs = [\n]', 'stubs = [\n  "sceIpuInit@0x00137000",\n  "sceCdRead@0x00123456",\n]')
+        out = elf_config.make_config(toml, "/a", "/b/")
+        self.assertIn('stubs = [\n  "sceCdRead@0x00123456",\n]', out)
+
     def test_packet_builder_stubs_dropped(self):
         toml = TOML.replace('stubs = [\n]', 'stubs = [\n  "sceVif1PkAddGsAD@0x00103B38",\n  "sceGifPkCloseGifTag@0x00103270",\n  "sceGsResetPath@0x00100478",\n]')
         out = elf_config.make_config(toml, "/a", "/b/")
