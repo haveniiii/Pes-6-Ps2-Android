@@ -14,8 +14,23 @@ Había tres causas para que no se viera:
 3. **Imágenes que no llegaban al GS.** Con MTVU, los paquetes del canal GIF esperaban a la siguiente lista del VIF1, y
    en el video no hay ninguna. `mtvuFrameBoundary` los vacía tras un vblank completo sin VIF1.
 
+Con la imagen ya en pantalla aparecieron cuatro defectos más:
+
+4. **Cuadros sucios en parte de las imágenes.** Con menos de 32 bits en cola, `IPU_TOP` devolvía 0 y libmpeg lo leía como
+   fin de fila. Ahora entrega los bits que hay, alineados a la izquierda y con BUSY, que es lo que libmpeg espera.
+5. **Tartamudeo de 128 ms cada 5 s desde el segundo 27.** El tiempo que el IOP gasta en atender una RPC no se descontaba,
+   así que el SPU2 corría un 2,6 % rápido y vaciaba su búfer. `runGrant` (`iop_emulator.cpp`) lo descuenta.
+6. **47–50 vps en el teléfono.** El sprite del video declara una textura de 1024 filas que pisa el cuadro mostrado, y ese
+   cuadro se bajaba a VRAM en cada imagen. `buildDrawBatch` la limita a las 512 que se leen.
+7. **CPU del decodificador.** Cola de salida contigua, DMA por ráfagas y conversión de color vectorizable; mismas cuentas.
+
 En pantalla se recortan las franjas negras del propio video y la imagen cubre todo sin estirarse
 (`g_ps2xMovieRows`); en 20:9 se pierde cerca de un 16 % del alto.
 
-Verificado en el Mac el 2026-12-22: 60 vblanks/s durante todo el video, sonido igual al del disco (correlación 1,0 en
-cuatro puntos entre los segundos 2 y 25, sin desfase), salto con botón y paso solo al título al terminar.
+En Android los botones se ocultan durante el video y cualquier toque lo salta.
+
+Verificado el 2026-12-22:
+
+- Mac: las primeras 700 imágenes coinciden con ffmpeg (ningún bloque de 16x16 con más de 12 niveles de diferencia media)
+  y el sonido, con el disco durante los 90 s, con una sola alineación.
+- Teléfono (2x, 1080): 60,0 vps en todo el video, sin cortes de la cola de audio. Medido antes del arreglo 5.
