@@ -688,7 +688,9 @@ void install(PS2Runtime &runtime) {
 void tick(uint8_t *rdram, uint32_t scene) {
     g_scene = scene;
     if ((++g_beat & 3u) == 0u) {  // cuatro vblanks: siempre cae al menos un cuadro dibujado
-        g_ps2xMenu.store(scene != 8u || g_texts >= 6u, std::memory_order_relaxed);
+        // 8 partido, 9 entrada al estadio, 14 entrenamiento: este ultimo solo mientras se juega (0xCBBDE0 = 4, 1).
+        const bool field = scene == 8u || scene == 9u || (scene == 14u && rdram[0xCBBDE0u] == 4u && rdram[0xCBBDE1u] == 1u);
+        g_ps2xMenu.store(!field || g_texts >= 6u, std::memory_order_relaxed);
         g_texts = 0;
     }
     static const bool off = [] { const char *e = std::getenv("PES6_WIDE"); return e && e[0] == '0'; }();

@@ -39,6 +39,8 @@ int main() {
         {"lateral", at(4, 14, 16, 2, true, 14), FC_THROW},
         {"corner", at(4, 14, 16, 3, true, 14), FC_CORNER},
         {"penal a favor", at(4, 14, 16, 4, true, 14), FC_PENALTY},
+        {"tanda, pateo", at(4, 5, 8, 8, true, 14), FC_PENALTY},
+        {"tanda, atajo", at(4, 5, 8, 8, false, 0), FC_SAVE},
         {"penal en contra", at(4, 14, 16, 4, false, 3), FC_SAVE},
     };
     int bad = 0;

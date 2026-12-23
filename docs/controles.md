@@ -36,7 +36,7 @@ vacío esconde el botón. Prueba: `tests/cpp/test_situation.cpp`.
 | Dato | Dirección |
 |---|---|
 | Estado por niveles | `0xCBBDE0`: 4,1 se juega; 4,12,1 festejo o escena; 4,12,2 repetición y Highlights; nivel 0 distinto de 4, entrada |
-| Balón parado | `0x591F24`: 1 tiro libre, 2 lateral, 3 córner, 4 penal, 5 adelantado, 6 saque de arco, 7 saque inicial |
+| Balón parado | `0x591F24`: 1 tiro libre, 2 lateral, 3 córner, 4 penal, 5 adelantado, 6 saque de arco, 7 saque inicial, 8 tanda de penales |
 | Equipo sin la pelota | `0x591E67 + equipo` = 1 |
 | Pelota a los pies / en manos del arquero | `0x591E4C` / `0x591F14` |
 | Cursor del mando | `0x592800 + 0x28*n`: +0 mando, +1 equipo, +0x10 jugador |
@@ -52,9 +52,14 @@ Salen de la lista "Controls" del propio juego (Training, Controls). Comprobadas 
 | Jugada | Botones | Resultado |
 |---|---|---|
 | Bicicleta | L1 dos veces, o R2 tres veces | clase 64 |
-| Marsellesa | una vuelta rápida de la palanca derecha | clase 64, acción 4 (una vez) |
+| Marsellesa | una vuelta rápida de la palanca derecha | clase 64, acción 4; salió 2 de 3 veces con la pelota dominada |
+| Vaselina | L1+□ | clase 4, variante 1 (una vez) |
+| Vaselina baja | □ y luego R1 | clase 4, variante 2 |
 | Escaparse con patada larga | corriendo, R1 dos o tres veces | clase 25 |
 | Amague de tiro | □ y luego X | clase 64, acción 2 |
 
-Sin comprobar una por una: vaselina (L1+□), tiro controlado (□ y R2), pared (L1+X), centros, tiros libres con segundo pateador, barrera,
+Sin comprobar una por una: tiro controlado (□ y R2), pared (L1+X), centros, tiros libres con segundo pateador, barrera,
 penales y niveles de ataque con L2.
+
+En el teléfono se vieron el 23-12-2026: entrada, saque inicial, defensa, arquero con la pelota, repetición, penal pateando y atajando, y
+entrenamiento libre. Los gestos (deslizar sobre un botón) no se pudieron probar con el stick a la vez: `adb` toca con un solo dedo.
