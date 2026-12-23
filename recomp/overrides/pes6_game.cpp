@@ -3,6 +3,7 @@
 // (mismas librerías, 100 % de coincidencia); las que llevan [kilnan] las identificó github.com/kilnan/pes6-recomp (GPL-3.0).
 #include "game_overrides.h"
 #include "pes6_camera.h"
+#include "pes6_controls.h"
 #include "pes6_overlays.h"
 #include "pes6_wide.h"
 #include "ps2_runtime.h"
@@ -343,7 +344,9 @@ void ovlFinalizeHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 void applyPes6(PS2Runtime &runtime) {
     if (!g_overlays) {
         g_overlays = std::make_unique<pes6::OverlayManager>(
-            [&runtime](uint32_t a, pes6::GuestFn f) { runtime.registerFunction(a, f); }, overlayTrap);
+            [&runtime](uint32_t a, pes6::GuestFn f) {
+                runtime.registerFunction(a, f == overlayTrap ? f : pes6::controls::wrap(a, f));
+            }, overlayTrap);
         for (size_t i = 0; i < pes6_all_overlay_images_count; ++i) g_overlays->add(pes6_all_overlay_images[i]);
     }
     // Nunca capturar el propio hook como "original" (recursión infinita si se aplica dos veces).

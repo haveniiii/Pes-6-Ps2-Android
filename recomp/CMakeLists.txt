@@ -88,6 +88,7 @@ endforeach()
 set(PES6_MAIN_SRC
     main.cpp
     overrides/pes6_camera.cpp
+    overrides/pes6_controls.cpp
     overrides/pes6_game.cpp
     overrides/pes6_overlays.cpp
     overrides/pes6_wide.cpp
