@@ -33,4 +33,4 @@ Verificado el 2026-12-22:
 
 - Mac: las primeras 700 imágenes coinciden con ffmpeg (ningún bloque de 16x16 con más de 12 niveles de diferencia media)
   y el sonido, con el disco durante los 90 s, con una sola alineación.
-- Teléfono (2x, 1080): 60,0 vps en todo el video, sin cortes de la cola de audio. Medido antes del arreglo 5.
+- Teléfono (2x, 1080): 60,0 vps en todo el video, audio a ~48,0 kHz y sin cortes de la cola, medido con los cinco arreglos.
