@@ -64,6 +64,7 @@ negociaciones de Liga Máster con una oferta en curso.
 
 El editor de emblemas guarda la imagen copiándola del cuadro en un rectángulo fijo (0x2601A0, dos copias con distinto fondo).
 Mientras dura (`copyOf`), lo que toca ese rectángulo y los recortes sueltos no se mueven; antes guardaba un pedazo de fondo.
+La línea fina a la derecha y abajo de la miniatura guardada también sale con `PES6_WIDE=0`; no se comparó con una PS2.
 A 1x, una línea vertical de 1 punto puede perderse al comprimirse a 0,6; a 2x, como corre el teléfono, sale completa.
 
 Las pantallas que no salen con las reglas generales están en `g_pages` (`pes6_wide.cpp`): se reconocen por un objeto suyo
