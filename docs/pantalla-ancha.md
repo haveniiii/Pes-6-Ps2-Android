@@ -13,6 +13,7 @@ estirar nada. Todo vive en `recomp/overrides/pes6_wide.cpp`; con un aspecto de 4
 | Pieza | Qué se hace |
 |---|---|
 | Fondo de pantalla | cubre todo en proporción; se recorta arriba y abajo |
+| Portada (logo pintado en el fondo) | entera; el centro en proporción y solo los costados se estiran |
 | Franja de lado a lado | se alarga y se tiñe con la paleta del port |
 | Franja que nace en un costado | solo se alarga la punta que toca el borde |
 | Tabla ancha (≥ 440 puntos, sin huecos) | se ensancha, y sus columnas se reparten |

@@ -34,7 +34,7 @@ constexpr uint32_t kDrawReturn = 0x1EC2B4u; // $ra de las funciones de dibujo ll
 
 float g_k = 1.0f;
 uint32_t g_scene = 0;
-uint32_t g_texts = 0;  // textos dibujados desde la última cuenta: en el partido solo la pausa y el visor traen muchos
+uint32_t g_texts = 0;  // textos de menú dibujados desde la última cuenta: en el partido, la pausa y el visor
 
 uint32_t rd(const uint8_t *ram, uint32_t a) { uint32_t v; std::memcpy(&v, ram + (a & kRamMask & ~3u), 4); return v; }
 float rdf(const uint8_t *ram, uint32_t a) { float v; std::memcpy(&v, ram + (a & kRamMask & ~3u), 4); return v; }
@@ -84,12 +84,16 @@ constexpr size_t kDrawCount = sizeof(kDraws) / sizeof(kDraws[0]);
 PS2Runtime::RecompiledFunction g_origDraw[kDrawCount] = {};
 PS2Runtime::RecompiledFunction g_origSend = nullptr;
 
+// La clave de orden dice qué texto es: la pausa usa 3575-3650 y el visor de repetición 400; los carteles del juego (gol,
+// tarjeta, cambio) usan 3250, 4175 y 12000 en adelante, y no son un menú.
+constexpr bool matchSign(float key) { return key == 3250.0f || key >= 4000.0f; }
+
 template <size_t I>
 void drawHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     if (ctx->pc == kDraws[I]) {
-        if (kDraws[I] == 0x1DEA50u) ++g_texts;
         const bool listed = getRegU32(ctx, 31) == kDrawReturn;  // si no, la dibuja su nodo padre
         const uint32_t item = listed ? getRegU32(ctx, 16) : 0u;
+        if (kDraws[I] == 0x1DEA50u && !(listed && matchSign(rdf(rdram, item)))) ++g_texts;
         if (listed) g_cursor = rd(rdram, item + 0x1Cu);
         if (g_cursor) g_objects.push_back({kDraws[I], getRegU32(ctx, 4), item, rd(rdram, g_cursor) & kRamMask});
     }
@@ -300,7 +304,20 @@ void shiftStrip(uint8_t *ram, const Strip &s, float dx) {
 // Piezas que el juego deja fuera del cuadro 4:3 (botones de más, paneles por entrar): en el ancho real quedarían a la vista.
 bool parked(const Box &b) { return b.x0 > 511.0f || b.x1 < 0.0f || b.y0 > 700.0f || b.y1 < -200.0f; }
 
+// Lo que llega al borde derecho o de abajo termina en 511,5 y 479,5: a más de 1x esa media fila queda sin pintar.
+void bleed(uint8_t *ram, const Strip &s) {
+    eachVertex(ram, s, [&](uint32_t a, float x, float y) {
+        if (x > 511.0f && x < 512.0f) setX(ram, a, 512.5f);
+        if (y > 479.0f && y < 480.0f) setY(ram, a, 480.5f);
+    });
+}
+
+// Portada (escena 3): el logo viene pintado en el fondo, así que cubrir la pantalla lo recortaría; ver widenTitle.
+bool onTitle(float key) { return g_scene == 3u && key == 1500.0f; }
+
 void coverStrip(uint8_t *ram, const Strip &s) {  // el fondo cubre la pantalla en proporción
+    bleed(ram, s);
+    if (onTitle(g_lastKey)) return;
     const float focus = g_lastKey == 20000.0f ? 190.0f : 256.0f;  // en el menú principal, la cara del jugador
     eachVertex(ram, s, [&](uint32_t a, float, float y) { setY(ram, a, 256.0f + (y - focus) / g_k); });
 }
@@ -397,7 +414,7 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
             continue;
         }
         if (across) {
-            for (; i < j; ++i) restyleBar(ram, *order[i]);
+            for (; i < j; ++i) bleed(ram, *order[i]), restyleBar(ram, *order[i]);
             continue;
         }  // franja de lado a lado: es color liso, ya llega a los bordes
         if (!text && band) {  // franja que nace en un costado: solo se alarga la punta que lo toca
@@ -557,6 +574,43 @@ uint32_t insertPlates(uint8_t *ram, uint32_t base, uint32_t start, uint32_t end)
     return grow;
 }
 
+// La portada entera, con el centro (el logo y los textos) en proporción; los costados, que son rayas horizontales, se
+// estiran cada vez más hacia el borde. Cambia la tira de cuatro vértices del fondo por una de columnas; devuelve cuánto creció.
+constexpr int kSideCols = 8;
+constexpr float kSide = 60.0f;  // puntos de cada costado que se estiran
+float titleX(float u, float k) {  // de la imagen (0..512) a la pantalla (0..512)
+    const float d = std::fabs(u - 256.0f), mid = 256.0f - kSide, t = std::max(d - mid, 0.0f) / kSide;
+    const float v = std::min(d, mid) + t * kSide + t * t * (256.0f / k - 256.0f);
+    return 256.0f + std::copysign(v * k, u - 256.0f);
+}
+uint32_t widenTitle(uint8_t *ram, uint32_t cursor, uint32_t base, uint32_t from, uint32_t end) {
+    const std::vector<Strip> strips = stripsOf(ram, from, end);
+    if (strips.empty() || strips[0].b.n != 4 || strips[0].first < from + 80u) return 0u;
+    // Antes del primer vértice: DIRECT, GIFtag A+D, TEX0, RGBAQ y su UV; después, los otros tres pares UV + XYZ.
+    constexpr uint32_t kVerts = 4u * (kSideCols + 1u), kOld = 8u * 16u, grow = kVerts * 32u - kOld;
+    const uint32_t start = strips[0].first - 80u, direct = rd(ram, start + 12u), tag = start + 16u, at = start + 64u;
+    if ((direct >> 24) != 0x50u || rd(ram, at + 8u) != 0x03u || rd(ram, at + 24u) != 0x0Du || at + kOld > end || end + grow + 64u > base + 0x2000u) return 0u;
+    uint32_t uv[2] = {rd(ram, at), rd(ram, at + 64u)}, pos[4];
+    std::memcpy(pos, ram + at + 16u, 16);
+    const uint32_t y[2] = {pos[0] >> 16, rd(ram, at + 80u) >> 16};
+    std::memmove(ram + at + kOld + grow, ram + at + kOld, end - at - kOld);
+    for (uint32_t i = 0; i < kVerts; ++i) {
+        const int c = int(i / 2u);
+        const float u = c <= kSideCols ? kSide * float(c) / kSideCols : 512.0f - kSide * float(2 * kSideCols + 1 - c) / kSideCols;
+        const uint32_t q[8] = {uint32_t(std::lround(u * 16.0f)) | (uv[i & 1u] & 0xFFFF0000u), 0u, 0x03u, 0u, y[i & 1u] << 16, pos[1], i < 2u ? 0x0Du : 0x05u, 0u};
+        std::memcpy(ram + at + i * 32u, q, 32);
+        setX(ram, at + i * 32u + 16u, titleX(u, g_k) + (u < 512.0f ? -0.5f : 0.5f));
+    }
+    const auto bump = [&](uint32_t a, uint32_t n) { const uint32_t v = rd(ram, a) + n; std::memcpy(ram + a, &v, 4); };
+    bump(start + 12u, grow / 16u);
+    bump(tag, grow / 16u);
+    // Con algo dibujado detrás (el diálogo), la etiqueta DMA de la portada ya está cerrada y la abierta, que el juego
+    // completa al enviar, se corrió. Sola, la abierta es la de la portada y todavía dice 0.
+    if (rd(ram, start) & 0xFFFFu) bump(start, grow / 16u);
+    if ((rd(ram, cursor + 8u) & kRamMask) > start) bump(cursor + 8u, grow);
+    return grow;
+}
+
 void place(uint8_t *ram, uint32_t end) {
     for (size_t i = 0; i < g_objects.size(); ++i) {
         const Object &o = g_objects[i];
@@ -574,10 +628,16 @@ void sendHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     if (ctx->pc == kSend && !g_objects.empty()) {
         const uint32_t end = rd(rdram, getRegU32(ctx, 4)) & kRamMask;
         if (g_dump) dump(rdram, end);
-        if (g_k != 1.0f) place(rdram, end);
-        if (!g_plates.empty()) {
-            const uint32_t grow = insertPlates(rdram, getRegU32(ctx, 5) & kRamMask, g_objects.back().start, end), cursor = getRegU32(ctx, 4) & kRamMask;
-            const uint32_t next = rd(rdram, cursor) + grow;
+        uint32_t grow = 0u;
+        if (g_k != 1.0f) {
+            const uint32_t cursor = getRegU32(ctx, 4) & kRamMask, base = getRegU32(ctx, 5) & kRamMask;
+            const Object &first = g_objects.front();
+            place(rdram, end);
+            if (!g_plates.empty()) grow = insertPlates(rdram, base, g_objects.back().start, end);
+            else if (first.item && onTitle(rdf(rdram, first.item))) grow = widenTitle(rdram, cursor, base, first.start, end);
+        }
+        if (grow) {
+            const uint32_t cursor = getRegU32(ctx, 4) & kRamMask, next = rd(rdram, cursor) + grow;
             std::memcpy(rdram + cursor, &next, 4);
         }
         g_objects.clear();
