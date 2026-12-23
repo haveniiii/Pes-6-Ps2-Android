@@ -14,4 +14,7 @@ Comprobado en el Redmi el 2026-12-22, siempre cerrando la app entre guardar y ca
 Arreglado: la fecha del guardado salía 13 h atrás. El reloj de la PS2 va en hora de Japón y el juego la convierte con
 la zona de OsdConfig; el runtime daba hora local y perdía el horario de verano.
 
-Sin probar: Copa, Liga, edición, repeticiones y la ranura 2. El espacio libre siempre dice 8192 KB (no se descuenta).
+Comprobado en el Mac el 2026-12-23, cerrando el juego entre guardar y cargar: Copa, y Edición (va en el archivo de opciones:
+se graba desde Options, no al salir de Edit).
+
+Sin probar: Liga, repeticiones y la ranura 2. El espacio libre siempre dice 8192 KB (no se descuenta).

@@ -615,10 +615,28 @@ uint32_t widenTitle(uint8_t *ram, uint32_t cursor, uint32_t base, uint32_t from,
     return grow;
 }
 
-void place(uint8_t *ram, uint32_t end) {
+// El editor de emblemas guarda la imagen copiándola del cuadro, dos veces con distinto fondo (0x2601A0, pasos 1 a 3).
+// Mientras, lo que toca ese rectángulo se queda donde lo dibuja el juego: corrido, guardaba un pedazo de fondo.
+Box copyOf(const uint8_t *ram) {
+    Box b;
+    const uint32_t step = rd(ram, 0x58D320u);
+    if (step < 1u || step > 3u) return b;
+    const uint32_t at = rd(ram, 0x58D344u), size = rd(ram, 0x58D34Cu);  // x, y; ancho, alto (16 bits cada uno)
+    b.x0 = float(at & 0xFFFFu); b.y0 = float(at >> 16) + 32.0f;
+    b.x1 = b.x0 + float(size & 0xFFFFu); b.y1 = b.y0 + float(size >> 16);
+    b.n = 1;
+    return b;
+}
+
+void place(uint8_t *ram, uint32_t end, const Box &copy) {
     for (size_t i = 0; i < g_objects.size(); ++i) {
         const Object &o = g_objects[i];
         const uint32_t to = i + 1 < g_objects.size() ? g_objects[i + 1].start : end;
+        if (copy.n) {
+            const Box b = boxOf(ram, o.start, to);
+            if (!b.n) continue;  // sin vértices: trae el recorte de la vista previa
+            if (b.x0 < copy.x1 && b.x1 > copy.x0 && b.y0 < copy.y1 && b.y1 > copy.y0) continue;
+        }
         const float key = o.item ? rdf(ram, o.item) : g_lastKey;  // lo que dibuja un nodo va con su clave
         if (key > g_lastKey) g_panels.clear();
         g_lastKey = key;
@@ -636,7 +654,7 @@ void sendHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
         if (g_k != 1.0f) {
             const uint32_t cursor = getRegU32(ctx, 4) & kRamMask, base = getRegU32(ctx, 5) & kRamMask;
             const Object &first = g_objects.front();
-            place(rdram, end);
+            place(rdram, end, copyOf(rdram));
             if (!g_plates.empty()) grow = insertPlates(rdram, base, g_objects.back().start, end);
             else if (first.item && onTitle(rdf(rdram, first.item))) grow = widenTitle(rdram, cursor, base, first.start, end);
         }

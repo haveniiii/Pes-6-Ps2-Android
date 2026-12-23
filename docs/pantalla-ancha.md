@@ -59,8 +59,12 @@ de 181 ms a los 145 s de partido. Causa sin confirmar: se sospecha de la compila
 ## Sin comprobar
 
 Revisado en el Mac el 22-12-2026: entretiempo, resultado, Copa, Liga, Liga Máster, International Challenge, Random Selection,
-Training, Edit, Options y PES-Shop. Sin revisar: la fase de grupos de una copa, las llaves de 32, las negociaciones de Liga Máster
-con una oferta en curso y el editor de emblemas.
+Training, Edit, Options y PES-Shop. El 23-12-2026: copa de 32 con fase de grupos y editor de emblemas. Sin revisar: las
+negociaciones de Liga Máster con una oferta en curso.
+
+El editor de emblemas guarda la imagen copiándola del cuadro en un rectángulo fijo (0x2601A0, dos copias con distinto fondo).
+Mientras dura (`copyOf`), lo que toca ese rectángulo y los recortes sueltos no se mueven; antes guardaba un pedazo de fondo.
+A 1x, una línea vertical de 1 punto puede perderse al comprimirse a 0,6; a 2x, como corre el teléfono, sale completa.
 
 Las pantallas que no salen con las reglas generales están en `g_pages` (`pes6_wide.cpp`): se reconocen por un objeto suyo
 (escena, clave y caja) y desde ahí sus zonas mandan.
