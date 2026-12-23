@@ -28,6 +28,7 @@ namespace {
 
 constexpr uint32_t kRamMask = 0x01FFFFFFu;
 constexpr uint32_t kProj = 0x12A110u;       // arma las matrices del módulo de cámara 0x3FB0A0 [kilnan]
+constexpr uint32_t kProjEnd = 0x12A6C4u;
 constexpr uint32_t kProjDirty = 0x3FB402u;  // en 1, el próximo que lea una matriz llama a kProj [kilnan]
 constexpr uint32_t kSend = 0x1F5040u;       // (cursor, inicio, 1): cierra y envía el paquete 2D [kilnan]
 constexpr uint32_t kDrawReturn = 0x1EC2B4u; // $ra de las funciones de dibujo llamadas por el recorrido 0x1EC140
@@ -57,12 +58,15 @@ float centre(const uint8_t *ram, uint32_t at) {  // fila 2 de una matriz de pant
 }
 
 void projHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
-    const bool entry = ctx->pc == kProj;
-    const uint32_t ra = getRegU32(ctx, 31);
-    if (entry) camera::beforeProjection(rdram);
+    // El planificador puede cortarla a la mitad: vuelve a entrar por un punto intermedio, con otro $ra, y solo al salir por
+    // el $ra de la entrada están las matrices listas. Sin eso ese cuadro salía sin abrir, y en la pausa el fondo tiritaba.
+    static uint32_t back = 0;  // la usa un solo hilo del juego
+    if (ctx->pc == kProj) {
+        back = getRegU32(ctx, 31);
+        camera::beforeProjection(rdram);
+    }
     g_origProj(rdram, ctx, runtime);
-    // shortcut: si el planificador corta la función a la mitad, ese cuadro sale sin abrir; reanudarla aquí si parpadea.
-    if (!entry || ctx->pc != ra || g_k == 1.0f) return;
+    if (ctx->pc != back || g_k == 1.0f) return;
     const float c = centre(rdram, 0x3FB1B0u), c0 = centre(rdram, 0x3FB1F0u);
     squeeze(rdram, 0x3FB1B0u, c, g_k);    // vista -> pantalla
     squeeze(rdram, 0x3FB1F0u, c0, g_k);   // ídem, centro en 0
@@ -656,7 +660,8 @@ void hookDraws(PS2Runtime &runtime, std::index_sequence<I...>) {
 void install(PS2Runtime &runtime) {
     if (runtime.lookupFunction(kProj) == projHook) return;  // ya puesto: no tomarse a sí mismo como original
     g_origProj = runtime.lookupFunction(kProj);
-    runtime.registerFunction(kProj, projHook);
+    for (uint32_t at = kProj; at < kProjEnd; at += 4u)  // la entrada y los puntos donde se reanuda
+        if (runtime.hasFunction(at) && runtime.lookupFunction(at) == g_origProj) runtime.registerFunction(at, projHook);
     g_origSend = runtime.lookupFunction(kSend);
     runtime.registerFunction(kSend, sendHook);
     hookDraws(runtime, std::make_index_sequence<kDrawCount>{});
