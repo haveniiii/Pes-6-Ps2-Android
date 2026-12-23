@@ -40,19 +40,15 @@ import java.util.Locale;
  * cambia de tamano los controles y los guarda en <files>/layout.txt ("pro.<control> x y tamano");
  * la disposicion pasa al nativo con nativeFlowLayout.
  *
- * El estado del partido viene de flowCtxNow() del nativo (nativeFlowCtx/Labels/Masks). La RAM cruda
- * (nativeFlow) solo se escribe en logcat (Pes6Flow) para la ingenieria inversa. Ver docs/flow-esquema.md.
+ * El estado del partido viene de flowCtxNow() del nativo (nativeFlowCtx/Labels/Masks): docs/controles.md.
  */
 public class Pes6Activity extends SDLActivity {
 
     private static final String TAG = "Pes6Flow";
 
-    // [0]=0x32A680 (bytes 0..3), [1]=0x32A644, [2]=0x32A640, [3]=0x32A648, [4]=0x32A64C,
-    // [5]=0x5BE730 (u16), [6]=0x329BA4, [7]=modo, [8]=reservado
-    private static native int[] nativeFlow();
     // [0]=held, [1]=sticks, [2]=dedos, [3]=activo, [4]=lit, [5]=stick visible, [6..9]=ox,oy,dx,dy, [10]=haptic, [11]=sprint, [12]=menu (cruceta), 2 en un video
     private static native int[] nativeTouch();
-    /** Leyendas FLOW de la situacion actual (flow.c TABLE): [sq, cross, cir, tri, L, R]; null = simbolo, "" = vacio. */
+    /** Leyendas FLOW de la situacion actual (kFlowLabel): [sq, cross, cir, tri, L1, R1, L2, R2]; null = simbolo, "" = escondido. */
     private static native String[] nativeFlowLabels();
     /** Muescas de gesto por boton (flow.c TABLE act[UP..RIGHT]): int[6], bits 0..3 = arriba/abajo/izq/der. */
     private static native int[] nativeFlowMasks();
@@ -94,7 +90,7 @@ public class Pes6Activity extends SDLActivity {
             {1.00f, 0.89f, 0.48f}, {1.00f, 0.89f, 0.48f}, {1.00f, 0.89f, 0.48f}, {1.00f, 0.89f, 0.48f},
             {1.00f, 0.89f, 0.48f}, {1.00f, 0.89f, 0.48f}, {0.70f, 0.95f, 0.70f},
         };
-        private static final int FC_BALL = 2;
+        private static final int FC_BALL = 2, FC_REPLAY = 15, FC_SCENE = 16;   // pes6_situation.h
 
         // PRO_BTN de PES6PSP (= kFlowBtn de host_sdl3.cpp): {desde el borde derecho, desde arriba, radio}
         // en alturas de pantalla (negativo: desde el borde izquierdo). 0..5 = cuadrado, cruz, circulo, triangulo, L1, R1; 6 = Dash;
@@ -110,9 +106,9 @@ public class Pes6Activity extends SDLActivity {
         };
         private float[] btn(int c) { return c < 4 && menu && !editing && lay[c][0] < 0 ? MENU_BTN[c] : BTN[c]; }
         private static final int C_DASH = 6, C_SELECT = 7, C_START = 8, C_L2 = 9, C_R2 = 10, C_COUNT = 11;
-        // Lo que hace cada hombro, segun la pantalla Button Configuration del juego (Type 1).
         private static final int[] SHOULDER = {4, 5, C_L2, C_R2};
-        private static final String[] SH_NAME = {"L1", "R1", "L2", "R2"}, SH_MATCH = {"L1\nCursor", "R1\nDash", "L2\nStrategy", "R2\nSpecial"};
+        private static final String[] SH_NAME = {"L1", "R1", "L2", "R2"};
+        private static final int[] SH_LABEL = {4, 5, 6, 7};   // columnas de kFlowLabel (host_sdl3.cpp)
         private static final String[] C_NAME = {"square", "cross", "circle", "triangle", "l", "r", "dash", "select", "start", "l2", "r2"};
         private static final int[] MASK = {0x8000, 0x4000, 0x2000, 0x1000, 0x0400, 0x0800, 0x10000, 0x0001, 0x0008, 0x0100, 0x0200};
         private static final int[] SYM = {4, 3, 2, 1, 5, 6};   // gface/gletter del shader
@@ -148,10 +144,9 @@ public class Pes6Activity extends SDLActivity {
         private final float[] col = {1f, 1f, 1f};
         private boolean nativas = true;
         private String[] nat = null;
-        private final String[] was = new String[6];
-        private final long[] changed = new long[6];
+        private final String[] was = new String[8];
+        private final long[] changed = new long[8];
         private int[] fmask = null;
-        private String ultimoLog = "";
         private boolean sondeando = false;
         private Object[] dibujado = null;
 
@@ -172,7 +167,7 @@ public class Pes6Activity extends SDLActivity {
                 }
                 long fading = 0;
                 final long now = System.currentTimeMillis();
-                for (int i = 0; i < 6; i++) if (now - changed[i] < FADE_MS) fading = now;
+                for (int i = 0; i < 8; i++) if (now - changed[i] < FADE_MS) fading = now;
                 // Solo si cambio lo que se dibuja: redibujar siempre costaba ~20 % de un nucleo grande.
                 final Object[] v = {natCtx, nat, fmask, lit, stickOn, sprint, stOx, stOy, stDx, stDy,
                                     col[0], col[1], col[2], fading, editing, sel, menu, video};
@@ -224,20 +219,10 @@ public class Pes6Activity extends SDLActivity {
         private void leerEstado() {
             if (!nativas) return;
             try {
-                int[] f = nativeFlow();
-                if (f != null && f.length >= 8) {
-                    final int b1 = (f[0] >>> 8) & 0xFF, b2 = (f[0] >>> 16) & 0xFF;
-                    final String raw = "b=" + (f[0] & 0xFF) + "," + b1 + "," + b2 + " A644=" + (f[1] & 0xFF)
-                            + " A640=" + (f[2] & 0xFF) + " A64C=" + (f[4] & 0xFF) + " ev=" + f[5] + " esc=" + f[6] + " modo=" + f[7];
-                    if (!raw.equals(ultimoLog)) {   // la RAM cruda, para la ingenieria inversa (docs/flow-estado-ram.md)
-                        ultimoLog = raw;
-                        Log.i(TAG, raw + " reloj=" + f[3] + " ctx=" + natCtx);
-                    }
-                }
                 String[] nw = nativeFlowLabels();
                 if (nw != null && !java.util.Arrays.equals(nw, nat)) {
                     final long now = System.currentTimeMillis();
-                    for (int i = 0; i < 6; i++) {
+                    for (int i = 0; i < nw.length; i++) {
                         final String a = nat != null && i < nat.length ? nat[i] : null, b = i < nw.length ? nw[i] : null;
                         if (a == null ? b != null : !a.equals(b)) { was[i] = a; changed[i] = now; }
                     }
@@ -467,7 +452,7 @@ public class Pes6Activity extends SDLActivity {
             final long now = System.currentTimeMillis();
 
             // el pozo en la misma tiza que los botones, tenue hasta que se toca (solo en el partido)
-            if (ctx != 0 && !editing) {
+            if (ctx != 0 && ctx != FC_REPLAY && ctx != FC_SCENE && !editing) {
                 final float sr = STICK_R * h;
                 final float wx = (stickOn ? stOx : 0.20f) * w, wy = (stickOn ? stOy : 0.62f) * h;
                 well(canvas, wx, wy, sr, stickOn, ctx == FC_BALL ? SLOW : 0f);
@@ -487,6 +472,7 @@ public class Pes6Activity extends SDLActivity {
             final int show = lit | (editing && sel >= 0 ? MASK[sel] : 0);
             for (int i = 0; i < 4; i++) {
                 final String lab = ctx == 0 || nat == null || i >= nat.length ? null : nat[i];
+                if (lab != null && lab.isEmpty()) continue;   // no sirve en este momento
                 int m = 0;
                 if (ctx != 0 && fmask != null && i < fmask.length) m = fmask[i];
                 if (lab == null) m += 16 * SYM[i];
@@ -497,8 +483,10 @@ public class Pes6Activity extends SDLActivity {
             }
             for (int k = 0; k < 4; k++) {
                 final int c = SHOULDER[k];
-                button(canvas, posX(c), posY(c), radius(c), (show & MASK[c]) != 0, 0,
-                        ctx == 0 ? SH_NAME[k] : SH_MATCH[k], null, 1f, (ctx == 0 ? 0.030f : 0.0205f) * h * size(c));
+                final String lab = ctx == 0 || nat == null ? SH_NAME[k] : nat[SH_LABEL[k]];
+                if (lab.isEmpty()) continue;
+                button(canvas, posX(c), posY(c), radius(c), (show & MASK[c]) != 0, ctx != 0 && k < 2 && fmask != null ? fmask[4 + k] : 0,
+                        lab, null, 1f, (ctx == 0 ? 0.030f : 0.0205f) * h * size(c));
             }
             if (!edgeRun) button(canvas, posX(C_DASH), posY(C_DASH), radius(C_DASH), (show & MASK[C_DASH]) != 0, 0,
                     "Dash", null, 1f, 0.0205f * h * size(C_DASH));

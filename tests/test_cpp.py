@@ -30,6 +30,9 @@ class CppTest(unittest.TestCase):
     def test_controls(self):
         self._run("test_controls.cpp")
 
+    def test_situation(self):
+        self._run("test_situation.cpp")
+
 
 if __name__ == "__main__":
     unittest.main()
