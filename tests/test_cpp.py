@@ -11,10 +11,11 @@ CXX = shutil.which("clang++") or shutil.which("g++")
 
 @unittest.skipIf(CXX is None, "sin compilador C++")
 class CppTest(unittest.TestCase):
-    def _run(self, test_src, *srcs):
+    def _run(self, test_src, *srcs, std="c++17"):
         with tempfile.TemporaryDirectory() as d:
             exe = os.path.join(d, "t")
-            cmd = [CXX, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", os.path.join(ROOT, "recomp", "overrides"),
+            cmd = [CXX, "-std=" + std, "-Wall", "-Wextra", "-Werror", "-I", os.path.join(ROOT, "recomp", "overrides"),
+                   "-I", os.path.join(ROOT, "third_party", "PS2Recomp", "ps2xRuntime", "include"),
                    os.path.join(ROOT, "tests", "cpp", test_src), *[os.path.join(ROOT, s) for s in srcs], "-o", exe]
             c = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, "compilación falló:\n" + c.stderr[-3000:])
@@ -32,6 +33,9 @@ class CppTest(unittest.TestCase):
 
     def test_situation(self):
         self._run("test_situation.cpp")
+
+    def test_libm(self):
+        self._run("test_libm.cpp", std="c++20")
 
 
 if __name__ == "__main__":

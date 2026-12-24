@@ -1,0 +1,127 @@
+# Fase 2: modo online dentro del juego (esqueleto)
+
+Camino A aprobado por haveniiii el 2026-12-24. Etapa 0 en curso.
+
+## Qué se quiere
+
+Jugar por internet sin salir del juego. Desde **NETWORK**, en el menú principal:
+
+1. **Partida con código:** uno crea, comparte el código y el amigo entra directo.
+2. **Salas públicas:** se elige una sala, se ve quién está y se reta a un partido.
+
+Los menús nuevos deben verse como el resto de PES6. Un servidor propio conecta a los jugadores y el partido corre entre los dos teléfonos.
+
+## Qué se averiguó
+
+| Pregunta | Respuesta |
+|---|---|
+| ¿Sirve el servidor de PSP? | Sí, como base (`PES6ANDROIDPORT/server/p6lobby.py`): salas, claves, conexión directa entre teléfonos y reenvío si no se alcanzan. Faltan códigos, retos y el acuerdo del partido. |
+| ¿Hay un online original? | Sí: `connect`, `netlib`, `lobby` y `https`. Está fuera de nuestra compilación, y su conexión pasa por DNAS (autenticación de Sony) y servidores de Konami. |
+| ¿Alguien hizo servidores para PES6? | Sí, `juce/fiveserver` (Sixserver para PES6, licencia tipo BSD según la búsqueda; sin leer el repositorio). Reemplaza al de Konami y hablaría con el online original, no con uno nuestro. |
+| ¿Dos equipos calculan el mismo partido? | Sí en Mac, si el ritmo no depende del reloj del equipo. Ver abajo. |
+
+### La prueba de sincronía (2026-12-24)
+
+Un partido guardado se carga en el Mac y en el teléfono con los mismos 4103 cambios de botones, y se compara toda la memoria del juego
+(8.388.608 palabras):
+
+| Comparación | Palabras distintas |
+|---|---|
+| Mac contra teléfono, cuadros 3201, 3300 y 6000 | 0 |
+| Mac contra teléfono, cuadros 12.000 y 24.000 (5,8 min de juego) | 116 y 130, todas del marcador |
+| Mac normal contra Mac acelerado, hasta el cuadro 48.000 (13 min) | 0 |
+
+Las 116 y 130 son la posición del marcador en la lista de dibujo: se aparta más del borde cuando hay botones táctiles. No es el partido.
+En esa pasada el teléfono se mantuvo en 60 fps, sin saltar cuadros, a 33,7 °C.
+
+Lo que separaba los partidos, y qué se hizo:
+
+| Causa | Solución |
+|---|---|
+| Los eventos seguían el reloj del equipo | `PS2X_CYCLE_TIMED=1`: siguen los ciclos emulados y el reloj solo marca el ritmo |
+| Audio y disco en un hilo aparte | `PS2X_IOP_THREAD=0` |
+| El salto de dibujo depende de ir atrasado | `PES6_SKIP=0` |
+| Seno y coseno de Android y macOS redondean distinto | Uno propio (`ps2_libm.h`), igual en todos; queda siempre activo |
+| Cámara Normal contra Lejana | **Pendiente:** acordar la misma al empezar |
+| Pantalla de otra proporción (16:9 contra 20:9) | **Pendiente:** ambos calculan con la misma y el otro ajusta la imagen, quizá con franjas |
+
+**Sin probar:** partido completo con dos mandos, dos teléfonos distintos y el paso por los menús.
+
+## Caminos para el partido
+
+| | A. Mismo partido en los dos (elegido) | B. Uno manda y el otro recibe | C. Revivir el online original |
+|---|---|---|---|
+| Qué viaja | Solo los botones | Posiciones y balón | Lo que use Konami |
+| A favor | Nadie tiene ventaja, sin saltos de jugadores, muy pocos datos | Tolera mejor equipos desiguales | Trae pantallas ya hechas |
+| En contra | Los dos sienten un pequeño retardo fijo; si uno se frena, se frenan los dos; exige datos idénticos | Correcciones visibles y retardo para quien no manda, como en PSP; hay que construirlo | Recompilar cuatro partes, imitar la red de PS2 y reemplazar DNAS y Konami; el más largo e incierto |
+
+El retardo de A se ajusta con el ping: se estiman 4–6 cuadros (70–100 ms) en una conexión normal; **hay que medirlo jugando**.
+Adelantar y corregir (*rollback*) no cabe: un cuadro cuesta 11–12 ms de 16,7 y habría que recalcular varios.
+
+## Piezas
+
+```
+ PES6 en el teléfono A                               PES6 en el teléfono B
+ ┌───────────────────────┐                          ┌───────────────────────┐
+ │ Menús NETWORK         │                          │ Menús NETWORK         │
+ │ Cliente online        │◄──── salas, retos ──────►│ Cliente online        │
+ │ Sincronía del partido │        servidor          │ Sincronía del partido │
+ └──────────┬────────────┘                          └──────────┬────────────┘
+            └───────── botones, directo (o por reenvío) ───────┘
+```
+
+- **Menús:** NETWORK deja de abrir el online de Konami y abre los nuestros, con las ventanas, letras, cursor y sonidos del juego.
+- **Cliente online:** conexión, salas, código, retos y ping. Adapta `online.c` de PSP.
+- **Sincronía:** cada cuadro espera los botones de ambos. Cada segundo compara una huella del partido, sin las listas de dibujo, para detectar si se separó.
+- **Servidor:** servicio aparte del de PSP, en el mismo VPS y con otro puerto, para no tocar lo que ya funciona.
+
+## Pantallas
+
+```
+ NETWORK                     SALAS PÚBLICAS                CHILE 1            5/16
+ ──────────────              ───────────────────────       ───────────────────────────
+ ◉ CREAR PARTIDA             ◉ Chile 1        5/16         ◉ Jugador A   Libre    28 ms
+   ENTRAR CON CÓDIGO           Chile 2        2/16           Jugador B   Jugando  41 ms
+   SALAS PÚBLICAS              Chile 3        0/16           Jugador C   Libre    35 ms
+   MI NOMBRE
+                             ✕ Entrar   △ Volver           ✕ Retar      △ Volver
+
+ CREAR PARTIDA               RETO                          ANTES DEL PARTIDO
+ ──────────────              ───────────────────────       ───────────────────────────
+ Código:  K7M4Q2             Jugador A te reta             Equipo de cada uno (en secreto)
+ Esperando rival…            Ping 28 ms                    10 min · Estadio · Clima
+ ✕ Compartir   △ Cancelar    ◉ ACEPTAR   RECHAZAR          LISTO / LISTO
+```
+
+## Reglas del servidor
+
+- Sin cuentas ni contraseñas al principio: un nombre y una identidad anónima guardada en el teléfono.
+- Códigos de 6 caracteres sin letras confusas, con vencimiento y límite de intentos.
+- Solo se enfrentan quienes tienen la misma versión del juego y los mismos datos. Cámara y proporción de pantalla se acuerdan al empezar. Los partidos online usan los datos originales, sin ediciones locales.
+- Reto con vencimiento; quien está jugando no recibe retos.
+- En una conexión directa cada jugador conoce la IP del otro, igual que en PSP.
+
+## Etapas
+
+Cada una termina en algo que se puede probar. **Si la 0 falla, se elige otro camino antes de hacer menús.**
+
+| Etapa | Listo cuando |
+|---|---|
+| 0. Sincronía | El ritmo ya no depende del reloj; un partido completo con dos mandos da la misma huella en Mac y en teléfono, sin perder fps |
+| 1. Partido entre dos | Mac contra teléfono, conectados a mano, juegan un partido completo; se mide el retardo |
+| 2. Servidor | Código, salas y retos pasan sus pruebas en el Mac |
+| 3. Menús | NETWORK abre las pantallas nuevas con el estilo del juego en 20:9 |
+| 4. Unión | De retar a jugar y volver a la sala: revancha, abandono, corte y llamada entrante |
+| 5. Internet real | WiFi contra 4G y 4G contra 4G, directo y por reenvío; se publica el servidor |
+
+## Riesgos
+
+1. **Procesadores distintos** podrían redondear distinto. Mac y un teléfono dan lo mismo; falta un segundo modelo de teléfono.
+2. **Empezar iguales:** el estado completo comprimido pesa 17 MB, mucho para enviarlo en cada partido. La idea es que ambos lleguen al saque
+   desde un punto limpio con la misma configuración.
+3. **Menús:** aún no se sabe cuánto cuesta crear ventanas con las funciones del juego. Se prueba una pantalla antes de hacer todas.
+4. **Fps:** la caída de un teléfono afecta a los dos.
+
+## Fuera de esta fase
+
+Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El texto en alta definición va aparte (`angelballay/pes6-hd-text`), después de la etapa 0.
