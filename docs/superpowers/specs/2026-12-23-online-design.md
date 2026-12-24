@@ -1,6 +1,6 @@
 # Fase 2: modo online dentro del juego (esqueleto)
 
-Camino A aprobado por haveniiii el 2026-12-24. Etapa 0 en curso.
+Camino A aprobado por haveniiii el 2026-12-24. Etapa 0 cumplida el 2026-12-24 con un teléfono; falta un segundo modelo.
 
 ## Qué se quiere
 
@@ -45,7 +45,16 @@ Lo que separaba los partidos, y qué se hizo:
 | Cámara Normal contra Lejana | **Pendiente:** acordar la misma al empezar |
 | Pantalla de otra proporción (16:9 contra 20:9) | **Pendiente:** ambos calculan con la misma y el otro ajusta la imagen, quizá con franjas |
 
-**Sin probar:** partido completo con dos mandos, dos teléfonos distintos y el paso por los menús.
+**Partido completo con dos mandos**, desde la pantalla de elegir lados hasta los *highlights* finales (57.000 cuadros, Mac contra teléfono):
+96 de 96 huellas iguales en ciclos, scratchpad, VU0, VU1, IOP, registros y tareas. En la RAM solo difieren:
+
+- una imagen de 16 bits en `0x14F0000–0x151FFFF`, copiada de lo dibujado: cada chip gráfico la pinta con tonos apenas distintos;
+- 7 palabras de la grabación de la repetición, después del final, con forma de píxeles sueltos (interpretación, sin rastrear el origen).
+
+La huella del online debe dejar fuera esas zonas y las listas de dibujo. El teléfono anduvo casi siempre a 59–60 fps, con bajones breves a 54–58; la
+entrada al estadio corre a 30.
+
+**Sin probar:** dos teléfonos distintos.
 
 ## Caminos para el partido
 
