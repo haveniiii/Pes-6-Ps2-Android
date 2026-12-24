@@ -45,6 +45,9 @@ class CppTest(unittest.TestCase):
     def test_online_ui(self):
         self._run("test_online_ui.cpp", std="c++20")
 
+    def test_pad_card(self):
+        self._run("test_pad_card.cpp")
+
     def test_replay_limit(self):
         self._run("test_replay_limit.cpp")
 

@@ -1,4 +1,5 @@
 #include "pes6_online_match.h"
+#include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
 
 #include <atomic>
@@ -31,7 +32,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-4";
+constexpr const char *kVersion = "pes6-ps2-5";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -43,6 +44,23 @@ constexpr ps2x::net::WarmStep kWarm[] = {
 };
 constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false;
+
+std::string hex(const PadCard &c) {
+    const auto *b = reinterpret_cast<const uint8_t *>(&c);
+    std::string s;
+    for (size_t i = 0; i < PadCard::kSize; ++i) s += "0123456789abcdef"[b[i] >> 4], s += "0123456789abcdef"[b[i] & 15];
+    return s;
+}
+
+ps2x::net::Card fromHex(const char *text) {
+    PadCard c;
+    auto *b = reinterpret_cast<uint8_t *>(&c);
+    if (text && std::strlen(text) == 2 * PadCard::kSize)
+        for (size_t i = 0; i < PadCard::kSize; ++i) b[i] = static_cast<uint8_t>(std::strtoul(std::string(text + 2 * i, 2).c_str(), nullptr, 16));
+    ps2x::net::Card out;
+    std::memcpy(out.data(), &c, out.size());
+    return out;
+}
 
 [[noreturn]] void finish(const char *how) {
     std::ofstream(file("partido.txt")) << how << "\n";
@@ -114,13 +132,14 @@ std::string version() {
     return std::string(kVersion) + "-" + std::to_string(ec ? 0u : size);
 }
 
-bool start(const lobby::Match &m, const lobby::Link &link) {
+bool start(const lobby::Match &m, const lobby::Link &link, const uint8_t *rdram) {
     std::remove(file("partido.txt").c_str());
     g_ps2xPaused = true;  // en Android la quita volver al frente; en el Mac, el fin del proceso
     const bool ok = launch({"PS2X_NET=" + std::to_string(m.side) + ":" + std::to_string(link.localPort) + ":" + m.peer, "PS2X_NET_ALT=" + m.local,
                             "PS2X_NET_RELAY=" + link.server, "PS2X_NET_KEEP=" + link.hello, "PS2X_NET_SESSION=" + std::to_string(m.session),
                             "PS2X_NET_DELAY=" + std::to_string(m.delay), "PS2X_CYCLE_TIMED=1", "PS2X_IOP_THREAD=0", "PES6_SKIP=0", "PES6_MOVIES=0",
-                            "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name});
+                            "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name,
+                            "PES6_ONLINE_CARD=" + hex(PadCard::read(rdram, 0))});
     if (!ok) g_ps2xPaused = false;
     return ok;
 }
@@ -137,12 +156,29 @@ std::string outcome(const std::string &rival) {
 void prepareMatch() {
     if (!std::getenv("PES6_ONLINE_MATCH")) return;
     g_isMatch = true;
+    ps2x::net::setCard(fromHex(std::getenv("PES6_ONLINE_CARD")));
     ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
     ps2x::net::onEnd([](ps2x::net::End e) { finish(e == ps2x::net::End::Apart ? "separado" : "perdido"); });
 }
 
 void leaveMatch(PS2Runtime &runtime) {
     if (g_isMatch && !ps2x::net::warming(runtime.eeScheduler().currentVSyncTick())) finish("fin");
+}
+
+// Después del primer turno los dos equipos tienen los ajustes de ambos: se ponen en el mismo punto del reloj emulado.
+bool applyCards(uint8_t *rdram) {
+    static bool done = false;
+    ps2x::net::Card cards[2];
+    if (done || !g_isMatch || !ps2x::net::cards(cards)) return false;
+    done = true;
+    for (int pad = 0; pad < 2; ++pad) {
+        PadCard c;
+        std::memcpy(&c, cards[pad].data(), PadCard::kSize);
+        c = c.checked();
+        c.write(rdram, pad);
+        std::printf("[online] mando %d: cursor %u, nombre %u, arquero %u\n", pad + 1, c.speed, c.display, c.keeper);
+    }
+    return true;
 }
 
 // select.ovl 0x930CB0 (página 5, Exhibition) lleva su paso en gp-0x498C: 0 lados, 1 equipos, 4 camisetas, 5 General Settings, y
@@ -178,8 +214,9 @@ bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime) {
     return false;
 }
 
-void limitReplay(const uint8_t *rdram, PS2Runtime &runtime) {
+void limitReplay(uint8_t *rdram, PS2Runtime &runtime) {
     if (!g_isMatch) return;
+    hidePlayerSettings(rdram);
     static ReplayLimit limit;
     uint32_t module;
     std::memcpy(&module, rdram + 0x8F6004u, 4);

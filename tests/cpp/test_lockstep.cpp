@@ -14,6 +14,7 @@ int main() {
     constexpr uint32_t kTurns = 5000;
     std::mt19937 rng(6);
     Lockstep game[2] = {{77, 5}, {77, 12}};  // cada uno con su retardo
+    for (int s = 0; s < 2; ++s) { Card c{}; c.fill(static_cast<uint8_t>(s + 1)); game[s].setCard(c); }
     struct Packet { std::vector<uint8_t> data; int due; };
     std::vector<Packet> wire[2];
     uint32_t turn[2] = {0, 0};
@@ -35,6 +36,7 @@ int main() {
                 wire[s].erase(wire[s].begin() + static_cast<long>(i));
             }
             if (pushed[s] && game[s].ready(turn[s])) {
+                CHECK(game[s].peerCard()[0] == 2 - s && game[s].peerCard()[23] == 2 - s);  // lo del rival, desde el primer turno
                 const PadInput &mine = game[s].local(turn[s]), &other = game[s].remote(turn[s]);
                 const PadInput &first = s == 0 ? mine : other, &second = s == 0 ? other : mine;
                 played[s].push_back(first.buttons * 65536ull + second.buttons);

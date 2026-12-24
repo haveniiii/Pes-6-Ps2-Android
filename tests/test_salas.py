@@ -124,11 +124,11 @@ def test_other_game_version_is_apart(net):
 def test_relay_only_inside_a_match(net):
     a, b, m, _ = start_by_code(net)
     c = Phone(net, 3)
-    good = b"P2L2" + int(m["session"]).to_bytes(4, "little") + b"hola"
+    good = b"P2L3" + int(m["session"]).to_bytes(4, "little") + b"hola"
     b.got(), a.raw(good)
     assert [d for x, d in net.out if x == b.addr] == [good]
     net.out.clear()
-    c.raw(good), a.raw(b"P2L2" + bytes(4) + b"hola"), a.raw(b"P2L2")
+    c.raw(good), a.raw(b"P2L3" + bytes(4) + b"hola"), a.raw(b"P2L3")
     assert not net.out
 
 

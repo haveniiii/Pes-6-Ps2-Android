@@ -17,6 +17,7 @@
 #include <thread>
 
 #include "pes6_online_match.h"
+#include "pes6_pad_card.h"
 #include "pes6_online_ui.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -167,7 +168,7 @@ bool look(lobby::View &v) {
     g_match.session = v.match.session;
     g_match.rival = v.match.name;
     g_net.c.reset();  // el partido usa el mismo puerto
-    if (start(v.match, g_match.link)) g_match.open = true;
+    if (start(v.match, g_match.link, g_ram)) g_match.open = true;
     else { g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token); g_ui->notice("No se pudo abrir el partido."); }
     return true;
 }
@@ -260,8 +261,12 @@ Steps fadeToFormation() {
     else if (co_await call{0x1B6A30u, {0u}} != 0u) toFormation(g_ram, getRegU32(g_ctx, 28));
 }
 
+// Lo que hace la pantalla de lados al confirmar: cursores, velocidad, arquero y nombres salen de los registros de los mandos.
+Steps usePadRecords() { co_await call{0x24D1B0u, {PadCard::kRecords}}; }
+
 void pageHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     g_ram = rdram;
+    if (ctx->pc == kPage && applyCards(rdram)) return begin(0, usePadRecords(), rdram, ctx, runtime);
     if (ctx->pc == kPage && rd(0x930004u) == kSelectOverlay && orderPages(rdram, getRegU32(ctx, 28), *runtime))
         return begin(0, fadeToFormation(), rdram, ctx, runtime);
     g_page(rdram, ctx, runtime);
