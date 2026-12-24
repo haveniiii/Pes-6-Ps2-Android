@@ -122,12 +122,15 @@ void sceneTick(uint8_t *rdram) {
         ticks = 0; steps = frames; since = t; g_skipCount = 0;
     }
     pes6::wide::tick(rdram, now[0]);
+    // El diálogo sobra: se pone NTSC solo y, cuando vuelve a esperar al jugador (paso 2), se entra a su "Start Game" (14).
+    if (now[0] != 1u || word(0x8FA0A8u) != 4u) return;
+    const auto dialogStep = [rdram](uint32_t s) { std::memcpy(rdram + 0x8FA9E8u, &s, 4); };
+    if (word(0x8FA9E8u) == 2u) return dialogStep(14u);
     static bool ntscDone = false;
-    if (ntscDone || now[0] != 1u || word(0x8FA0A8u) != 4u || word(0x8FA9E8u) != 0u) return;
+    if (ntscDone || word(0x8FA9E8u) != 0u) return;
     ntscDone = true;
     if (word(0x529AA8u) != 1u) return;  // ya no está en PAL
-    const uint32_t setNtsc = 9u;
-    std::memcpy(rdram + 0x8FA9E8u, &setNtsc, 4);
+    dialogStep(9u);
     std::printf("[pes6] modo de video: NTSC 60 Hz\n");
 }
 

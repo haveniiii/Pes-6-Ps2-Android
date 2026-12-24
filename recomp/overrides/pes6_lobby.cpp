@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -123,6 +124,7 @@ struct Client::Impl {
         case CODE:
             answered({CODE_Q});
             codeAt = now;
+            if (v.code != get("code")) std::printf("[online] codigo %s\n", get("code").c_str()), std::fflush(stdout);
             v.code = get("code");
             break;
         case INVITE: {

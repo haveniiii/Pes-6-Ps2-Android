@@ -1,6 +1,7 @@
 // El partido online corre en un proceso aparte del mismo programa: arranca de cero con los mismos botones en los dos equipos, así
 // parten iguales, y las partidas guardadas y el menú de cada uno no participan.
 #pragma once
+#include <cstdint>
 #include <string>
 
 #include "pes6_lobby.h"
@@ -19,5 +20,10 @@ std::string outcome(const std::string &rival);  // qué contar a la vuelta; vac�
 // En el proceso del partido.
 void prepareMatch();
 void leaveMatch(PS2Runtime &runtime);  // se llama cuando el juego muestra el menú principal: el partido terminó
+
+// Orden de las pantallas del partido: config (solo quien reta) -> equipos -> formación. Una vez por cuadro, antes de la página.
+// Con true, las camisetas ya se eligieron: en vez de la página toca el fundido a negro y, al terminar, toFormation.
+bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime);
+void toFormation(uint8_t *rdram, uint32_t gp);
 
 }  // namespace pes6::online

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -29,17 +30,17 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-1";
+constexpr const char *kVersion = "pes6-ps2-2";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
 // De cero a "Select Team" con el mando 1 local y el 2 visitante: idioma de video, avisos de tarjeta (en red no hay), logos, título,
 // MATCH, Exhibition, lados. Los vblank son del reloj emulado: valen igual en cualquier equipo.
 constexpr ps2x::net::WarmStep kWarm[] = {
-    {480, {X, 0}},  {620, {X, 0}},  {700, {Down, 0}}, {720, {X, 0}},  {800, {X, 0}},  {1000, {X, 0}},    {1160, {X, 0}}, {1320, {X, 0}},
-    {1400, {X, 0}}, {1480, {X, 0}}, {1560, {X, 0}},   {1640, {X, 0}}, {1740, {X, 0}}, {1880, {0, Right}}, {1960, {X, 0}},
+    {370, {X, 0}},  {450, {Down, 0}}, {470, {X, 0}},  {550, {X, 0}},  {750, {X, 0}},      {910, {X, 0}},  {1070, {X, 0}},
+    {1150, {X, 0}}, {1230, {X, 0}},   {1310, {X, 0}}, {1390, {X, 0}}, {1490, {X, 0}}, {1700, {0, Right}}, {1800, {X, 0}},
 };
-constexpr uint64_t kReady = 2100u;
+constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false;
 
 [[noreturn]] void finish(const char *how) {
@@ -141,6 +142,46 @@ void prepareMatch() {
 
 void leaveMatch(PS2Runtime &runtime) {
     if (g_isMatch && !ps2x::net::warming(runtime.eeScheduler().currentVSyncTick())) finish("fin");
+}
+
+// select.ovl 0x930CB0 (página 5, Exhibition) lleva su paso en gp-0x498C: 0 lados, 1 equipos, 4 camisetas, 5 General Settings, y
+// de ahí a la página 3 (formación). Aquí, entre cuadros, General Settings pasa a ir antes de los equipos.
+bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime) {
+    if (!g_isMatch) return false;
+    enum : uint32_t { kSides = 0, kTeams = 1, kStrips = 4, kSettings = 5 };
+    constexpr int16_t kExhibition = 5, kFormation = 3;
+    static uint32_t shown = kSides;  // el paso del cuadro anterior
+    uint8_t *const stepAt = rdram + ((gp - 0x498Cu) & 0x01FFFFFFu), *const pageAt = rdram + 0x53C302u;
+    uint32_t step;
+    int16_t page;
+    std::memcpy(&step, stepAt, 4);
+    std::memcpy(&page, pageAt, 2);
+    if (page == kExhibition) {
+        if (shown == kSides && step == kTeams) {
+            step = kSettings;
+            // Su botón de confirmar ya no lleva a la formación. shortcut: solo el texto en inglés, el único idioma que se usa.
+            constexpr char kOld[] = "To formation settings", kNew[] = "To team selection";
+            if (std::memcmp(rdram + 0xB21C6Eu, kOld, sizeof(kOld)) == 0) std::memcpy(rdram + 0xB21C6Eu, kNew, sizeof(kNew));
+        }
+        else if (shown == kTeams && step == kSides) step = kSettings;  // volver desde los equipos
+        else if (shown == kSettings && step == kStrips) leaveMatch(runtime);  // volver desde la configuración: no hay partido
+        else if (shown == kStrips && step == kSettings) return true;
+    } else if (page == kFormation && shown == kSettings) {
+        page = kExhibition;
+        step = kTeams;
+    }
+    std::memcpy(stepAt, &step, 4);
+    std::memcpy(pageAt, &page, 2);
+    shown = page == kExhibition ? step : kSides;
+    ps2x::net::onlyHost(shown == kSettings);
+    return false;
+}
+
+void toFormation(uint8_t *rdram, uint32_t gp) {
+    const uint32_t step = 0;
+    const int16_t page = 3;
+    std::memcpy(rdram + ((gp - 0x498Cu) & 0x01FFFFFFu), &step, 4);
+    std::memcpy(rdram + 0x53C302u, &page, 2);
 }
 
 }  // namespace pes6::online

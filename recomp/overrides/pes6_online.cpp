@@ -25,7 +25,7 @@ namespace pes6::online {
 namespace {
 
 constexpr uint32_t kRamMask = 0x01FFFFFFu, kSelectOverlay = 19u, kNetwork = 9u;
-constexpr uint32_t kMainMenu = 0x9333B0u, kBuildSub = 0x932720u, kSubMenu = 0x933180u;
+constexpr uint32_t kMainMenu = 0x9333B0u, kPage = 0x931A70u, kBuildSub = 0x932720u, kSubMenu = 0x933180u;
 constexpr uint32_t kResume = 0x3FFFF0u;           // zona de datos del ejecutable: nunca fue una función
 constexpr uint32_t kMainJump = 0x966400u, kOpensSub = 0x933504u;  // tabla de saltos del menú principal y el caso "abre submenú"
 constexpr uint32_t kPadRepeat = 0x8DC230u, kPadChoice = 0x8DC270u;
@@ -38,7 +38,7 @@ uint8_t *g_ram = nullptr;
 R5900Context *g_ctx = nullptr;
 uint32_t g_ra = 0u, g_block = 0u, g_titleAt = 0u;
 int32_t g_result = 0;  // lo que recibe el juego al terminar
-GuestFn g_mainMenu = nullptr, g_buildSub = nullptr, g_subMenu = nullptr, g_text = nullptr;
+GuestFn g_page = nullptr, g_mainMenu = nullptr, g_buildSub = nullptr, g_subMenu = nullptr, g_text = nullptr;
 bool g_leaving = false;
 
 uint32_t rd(uint32_t a) { uint32_t v; std::memcpy(&v, g_ram + (a & kRamMask), 4); return v; }
@@ -252,6 +252,21 @@ void mainMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     g_mainMenu(rdram, ctx, runtime);
 }
 
+// Las camisetas terminan con la pantalla a medio fundir hacia General Settings, y la formación (escena 5) espera un fundido a negro.
+// Se hacen los dos que haría General Settings: cerrar aquel (0x1B68B0) y lanzar el negro (0x1B6A30, distinto de 0 al terminar).
+Steps fadeToFormation() {
+    const uint32_t state = rd(gp(-0x5A64)) & 0xFFu, kind = rd(gp(-0x5A60));
+    if (state != 0u && kind != 1u) co_await call{0x1B68B0u, {}};
+    else if (co_await call{0x1B6A30u, {0u}} != 0u) toFormation(g_ram, getRegU32(g_ctx, 28));
+}
+
+void pageHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_ram = rdram;
+    if (ctx->pc == kPage && rd(0x930004u) == kSelectOverlay && orderPages(rdram, getRegU32(ctx, 28), *runtime))
+        return begin(0, fadeToFormation(), rdram, ctx, runtime);
+    g_page(rdram, ctx, runtime);
+}
+
 void buildSubHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     if (!ours(rdram, ctx, kBuildSub)) return g_buildSub(rdram, ctx, runtime);
     connect();
@@ -293,6 +308,7 @@ void textHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 }  // namespace
 
 GuestFn wrap(uint32_t addr, GuestFn fn) {
+    if (addr == kPage) { g_page = fn; return pageHook; }
     if (addr == kMainMenu) { g_mainMenu = fn; return mainMenuHook; }
     if (addr == kBuildSub) { g_buildSub = fn; return buildSubHook; }
     if (addr == kSubMenu) { g_subMenu = fn; return subMenuHook; }

@@ -84,8 +84,13 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
 - **Menús** (`pes6_online_ui.h` decide qué mostrar, `pes6_online.cpp` lo dibuja): listas, título, ayuda y sonidos creados con las funciones
   del juego. El servidor se indica con `PS2X_LOBBY=<ip>:<puerto>`; el nombre se guarda en `online.txt`.
 - **Unión** (`pes6_online_match.cpp`): el partido corre en un proceso aparte (en Android, `MatchActivity`). Arranca de cero a toda velocidad con
-  botones guionados hasta "Select Team" (vblank 2100), así los dos equipos parten iguales sin guardar ni repartir archivos del juego. El juego
+  botones guionados hasta "General Settings" (vblank 1930), así los dos equipos parten iguales sin guardar ni repartir archivos del juego. El juego
   normal queda en pausa y al volver sigue en la sala.
+- **Orden de las pantallas del partido (24/12, pedido por haveniiii):** General Settings (solo quien retó o creó el código: el mando 2 se
+  ignora en los dos equipos y en Android se avisa) → Select Team → camisetas → formación y estrategia → partido. Volver desde los
+  equipos lleva a la configuración, y volver desde ahí devuelve a los dos a la sala. El juego trae la configuración después de las
+  camisetas; `orderPages` (`pes6_online_match.cpp`) corrige el paso entre cuadros y `fadeToFormation` hace sus dos fundidos.
+- **Al abrir la app ya no aparece el diálogo de 50/60 Hz:** se pone NTSC y se entra solo a su "Start Game".
 - **Camino de los paquetes:** se prueban a la vez la dirección pública, la del WiFi y el servidor; en cuanto hay ida y vuelta directa, solo esa.
 - Comprobado en el Mac con dos copias: reto, partido, salida a la sala, segundo reto, todo por el servidor (`PS2X_NET_NODIRECT=1`), rival que
   se cae (10 s y vuelve con aviso) y entrada al estadio con 42 ms y 2 % de pérdida: 16 huellas de 16 iguales y ninguna espera.
