@@ -66,7 +66,10 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
 
 - Dos copias en el Mac: 69 de 69 huellas iguales hasta el cuadro 44.400, con pausa, configuración y repeticiones.
 - Con 41 ms de ping y 5 % de pérdida simulados: ninguna espera en 1.800 turnos.
-- **Falta:** Mac contra teléfono, un partido completo en red, medir el retardo jugando.
+- Mac contra teléfono por WiFi, 10.800 turnos (unos 4 minutos, parte del primer tiempo): 23 de 23 huellas iguales en ciclos, spr, vu, iop, io y
+  tareas; ping de 3 a 9 ms; ambos a 60 en el partido desde el turno 3.600. La RAM difiere en 19 de 23: en las pruebas sin red eran los márgenes
+  táctiles y la imagen, pero en esta corrida no se volcó para confirmarlo.
+- **Falta:** llegar al pitazo final en red, jugarlo con las manos para elegir el retardo, y acordar cámara y proporción al conectar.
 - Donde el juego lee los mandos a 30 por segundo (entrada al estadio), el retardo es el doble.
 
 ## Caminos para el partido
