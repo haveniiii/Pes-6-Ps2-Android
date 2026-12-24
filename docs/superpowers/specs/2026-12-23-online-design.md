@@ -73,7 +73,9 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
   huellas de ciclos, procesadores y tareas iguales. La RAM difiere solo porque el marcador se coloca para cada pantalla.
 - Por WiFi, Mac (Muy lejana, 16:9) contra teléfono (Normal, 20:9), retardo 5: 10.200 turnos, 20 de 20 huellas de ciclos iguales,
   60 fps en el teléfono y batería a 31 °C. Los botones táctiles siguen al mando de cada uno (`ps2x::net::side`).
-- **Falta:** jugarlo con las manos para elegir el retardo, y un partido completo por WiFi.
+- Partido completo por WiFi con esas mismas diferencias, hasta el final del reloj: 52.200 turnos, 90 de 90 huellas de ciclos
+  iguales, ninguna ventana del teléfono bajo 58 fps, batería a 36 °C.
+- **Falta:** jugarlo con las manos para elegir el retardo.
 - Donde el juego lee los mandos a 30 por segundo (entrada al estadio), el retardo es el doble.
 
 ## Caminos para el partido
