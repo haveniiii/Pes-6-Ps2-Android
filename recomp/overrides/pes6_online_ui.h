@@ -41,13 +41,13 @@ public:
     Ui(Requests &r, std::string name, std::string offline = "Buscando el servidor...")
         : m_r(r), m_name(std::move(name)), m_offline(std::move(offline)) {}
     const std::string &name() const { return m_name; }
+    void notice(const std::string &text) { m_notice = text; m_noticeEnd = m_frame + 240; }
 
     // Un paso por cuadro. Devuelve false cuando se sale del menú NETWORK.
     bool step(const lobby::View &v, Key k) {
         ++m_frame;
         if (!v.error.empty()) {
-            m_notice = why(v.error);
-            m_noticeEnd = m_frame + 240;
+            notice(why(v.error));
             m_waiting = false;
             m_r.clearError();
         }
@@ -196,7 +196,7 @@ private:
         move(k, items.size());
         if (k == Key::Ok && !who.empty()) {
             if (const lobby::Player &p = *who[static_cast<size_t>(m_cursor)]; !p.busy) m_r.invite(p.id);
-            else { m_notice = why("busy"); m_noticeEnd = m_frame + 240; }
+            else notice(why("busy"));
         }
         show(v.roomName, items.empty() ? std::vector<std::string>{"Nadie más por ahora"} : items,
              items.empty() ? "Espera aquí: los que entren aparecerán en la lista." : "Elige a quién retar.");

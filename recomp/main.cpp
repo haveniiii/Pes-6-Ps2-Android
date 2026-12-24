@@ -1,6 +1,7 @@
 // Ejecutable de PES6 recompilado. Basado en ps2xRuntime/src/main.cpp (PS2Recomp v0.4).
 // Uso: pes6 <ruta a SLES_542.03> [ruta al ISO]
 //   Los archivos del disco se sirven desde la carpeta del ELF; con ISO, también las lecturas por sector.
+#include "overrides/pes6_online.h"
 #include "ps2_runtime.h"
 #if __has_include("register_functions.h")  // PS2Recomp v0.4; upstream llena la tabla densa al cargar
 #include "register_functions.h"
@@ -129,6 +130,7 @@ int main(int argc, char *argv[]) {
         std::cerr << "uso: " << argv[0] << " <SLES_542.03> [iso]" << std::endl;
         return 2;
     }
+    pes6::online::program(argc, argv);
     try {
         const std::filesystem::path elf(argv[1]);
         PS2Runtime runtime;
@@ -165,14 +167,15 @@ int main(int argc, char *argv[]) {
 // Android: SDLActivity llama a SDL_main sin argumentos. Menú con los ISO de la carpeta de la app
 // (Android/data/<paquete>/files), extracción del disco la primera vez y arranque con Vulkan.
 // raylib (enlazado para los otros caminos) también referencia main, así que main sigue existiendo.
-extern "C" __attribute__((visibility("default"))) int SDL_main(int, char *[]) {
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[]) {
     const char *base = SDL_GetAndroidExternalStoragePath();
     if (!base) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PES6", SDL_GetError(), nullptr);
         return 1;
     }
     const std::filesystem::path dir(base);
-    std::freopen((dir / "pes6.log").c_str(), "w", stdout);  // stdout y stderr al mismo archivo (adb pull)
+    const bool match = argc > 1;  // MatchActivity: el partido online, con sus variables como argumentos
+    std::freopen((dir / (match ? "partido.log" : "pes6.log")).c_str(), "w", stdout);  // stdout y stderr al mismo archivo (adb pull)
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     dup2(fileno(stdout), fileno(stderr));
 
@@ -231,6 +234,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int, char *[]) {
             if (const auto eq = line.find('='); eq != std::string::npos && eq > 0)
                 setenv(line.substr(0, eq).c_str(), line.substr(eq + 1).c_str(), 1);
     }
+    for (int i = 1; i < argc; ++i)
+        if (const char *eq = std::strchr(argv[i], '=')) setenv(std::string(argv[i], static_cast<size_t>(eq - argv[i])).c_str(), eq + 1, 1);
+    if (match) unsetenv("PS2X_LOAD");
     // La ventana es RESIZABLE: sin este hint SDLActivity pide FULL_USER y pisa el landscape del manifiesto.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     setenv("PS2X_PAD_SCRIPT", pad.c_str(), 0);

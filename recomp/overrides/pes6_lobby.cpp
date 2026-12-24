@@ -64,12 +64,17 @@ struct Client::Impl {
     std::atomic<bool> stop{false};
     std::thread thread;
 
-    void send(uint8_t kind, const Lines &kv) {
-        if (!resolved) return;
+    std::string packet(uint8_t kind, const Lines &kv) const {
         std::string b(kMagic, 4);
         b += static_cast<char>(kind);
         if (!token.empty()) b += "token=" + token + "\n";
         for (const auto &[k, val] : kv) b += k + "=" + val + "\n";
+        return b;
+    }
+
+    void send(uint8_t kind, const Lines &kv) {
+        if (!resolved) return;
+        const std::string b = packet(kind, kv);
         ::sendto(sock, b.data(), b.size(), 0, reinterpret_cast<const sockaddr *>(&server), sizeof(server));
     }
 
@@ -148,6 +153,8 @@ struct Client::Impl {
 
     Clock::time_point helloSent{};
 
+    Lines hello() const { return {{"name", name}, {"game", game}, {"ping", std::to_string(v.ping)}, {"local", localAddress(server, sock)}}; }
+
     void tick() {
         const auto now = Clock::now();
         const std::lock_guard<std::mutex> lock(mutex);
@@ -157,7 +164,7 @@ struct Client::Impl {
         if (now - inviteAt > kGone) v.rival = {};
         if (now - helloAt >= (v.online ? kHello : kFirstHello)) {
             helloAt = helloSent = now;
-            send(HELLO, {{"name", name}, {"game", game}, {"ping", std::to_string(v.ping)}, {"local", localAddress(server, sock)}});
+            send(HELLO, hello());
         }
         if (pending.left > 0 && now - pending.at >= kRetry) {
             --pending.left;
@@ -201,7 +208,8 @@ struct Client::Impl {
     }
 };
 
-Client::Client(const std::string &host, uint16_t port, uint16_t localPort, std::string name, std::string game) : d(new Impl) {
+Client::Client(const std::string &host, uint16_t port, uint16_t localPort, std::string name, std::string game, std::string token) : d(new Impl) {
+    d->token = std::move(token);
     d->host = host; d->port = port; d->name = std::move(name); d->game = std::move(game);
     sockaddr_in mine{};
     mine.sin_family = AF_INET;
@@ -222,7 +230,15 @@ Client::~Client() {
 
 bool Client::ok() const { return d->sock >= 0; }
 View Client::view() const { const std::lock_guard<std::mutex> lock(d->mutex); return d->v; }
-std::string Client::token() const { const std::lock_guard<std::mutex> lock(d->mutex); return d->token; }
+Link Client::link() const {
+    const std::lock_guard<std::mutex> lock(d->mutex);
+    sockaddr_in mine{};
+    socklen_t len = sizeof(mine);
+    char ip[INET_ADDRSTRLEN] = {};
+    ::getsockname(d->sock, reinterpret_cast<sockaddr *>(&mine), &len);
+    ::inet_ntop(AF_INET, &d->server.sin_addr, ip, sizeof(ip));
+    return {std::string(ip) + ":" + std::to_string(d->port), d->packet(HELLO, d->hello()), d->token, ntohs(mine.sin_port)};
+}
 void Client::rename(const std::string &name) {
     const std::lock_guard<std::mutex> lock(d->mutex);
     d->name = name;

@@ -26,13 +26,17 @@ struct View {
     int ping = 0;
 };
 
+// Lo que necesita el proceso del partido para seguir con la misma conexión.
+struct Link { std::string server, hello, token; uint16_t localPort = 0; };  // server = ip:puerto; hello = saludo listo para mandar
+
 class Client {
 public:
-    Client(const std::string &host, uint16_t port, uint16_t localPort, std::string name, std::string game);
+    // Con el token de una conexión anterior se vuelve a la misma sala.
+    Client(const std::string &host, uint16_t port, uint16_t localPort, std::string name, std::string game, std::string token = "");
     ~Client();  // cierra el socket sin despedirse: el partido sigue con el mismo puerto y token
     bool ok() const;
     View view() const;
-    std::string token() const;
+    Link link() const;
     void rename(const std::string &name);
     void clearError();
 

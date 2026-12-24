@@ -1,5 +1,6 @@
 package org.ps2recomp.pes6;
 
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -74,6 +75,17 @@ public class Pes6Activity extends SDLActivity {
         if (!off.exists()) {
             addContentView(overlay, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    /** pes6_online_match.cpp: abre el partido online en su propio proceso; vars = "CLAVE=valor". */
+    public boolean startMatch(String[] vars) {
+        try {
+            startActivity(new Intent(this, MatchActivity.class).putExtra("vars", vars));
+            return true;
+        } catch (RuntimeException e) {
+            Log.e(TAG, "startMatch", e);
+            return false;
         }
     }
 

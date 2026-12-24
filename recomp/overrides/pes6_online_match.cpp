@@ -1,0 +1,146 @@
+#include "pes6_online_match.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <vector>
+
+#if defined(__ANDROID__)
+#include <SDL3/SDL.h>
+#include <jni.h>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+#endif
+
+#include "pes6_online.h"
+#include "ps2_netplay.h"
+#include "ps2_runtime.h"
+#include "runtime/ee_scheduler.h"
+
+extern std::atomic<bool> g_ps2xPaused;  // EeScheduler.cpp
+
+namespace pes6::online {
+namespace {
+
+// Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
+constexpr const char *kVersion = "pes6-ps2-1";
+std::vector<std::string> g_args;
+
+constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
+// De cero a "Select Team" con el mando 1 local y el 2 visitante: idioma de video, avisos de tarjeta (en red no hay), logos, título,
+// MATCH, Exhibition, lados. Los vblank son del reloj emulado: valen igual en cualquier equipo.
+constexpr ps2x::net::WarmStep kWarm[] = {
+    {480, {X, 0}},  {620, {X, 0}},  {700, {Down, 0}}, {720, {X, 0}},  {800, {X, 0}},  {1000, {X, 0}},    {1160, {X, 0}}, {1320, {X, 0}},
+    {1400, {X, 0}}, {1480, {X, 0}}, {1560, {X, 0}},   {1640, {X, 0}}, {1740, {X, 0}}, {1880, {0, Right}}, {1960, {X, 0}},
+};
+constexpr uint64_t kReady = 2100u;
+bool g_isMatch = false;
+
+[[noreturn]] void finish(const char *how) {
+    std::ofstream(file("partido.txt")) << how << "\n";
+    std::printf("[online] fin del partido: %s\n", how);
+    std::fflush(nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // el hilo de red repite lo último que al rival le falte
+#if defined(__ANDROID__)
+    if (auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv())) {
+        const auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+        if (const jmethodID m = env->GetMethodID(env->GetObjectClass(activity), "endMatch", "()V")) env->CallVoidMethod(activity, m);
+        std::this_thread::sleep_for(std::chrono::seconds(2));  // endMatch cierra el proceso
+    }
+#endif
+    std::_Exit(0);
+}
+
+bool launch(const std::vector<std::string> &vars) {
+#if defined(__ANDROID__)
+    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    const auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return false;
+    const jmethodID m = env->GetMethodID(env->GetObjectClass(activity), "startMatch", "([Ljava/lang/String;)Z");
+    if (!m) { env->ExceptionClear(); return false; }
+    const jobjectArray list = env->NewObjectArray(static_cast<jsize>(vars.size()), env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < vars.size(); ++i) {
+        const jstring s = env->NewStringUTF(vars[i].c_str());
+        env->SetObjectArrayElement(list, static_cast<jsize>(i), s);
+        env->DeleteLocalRef(s);
+    }
+    const bool ok = env->CallBooleanMethod(activity, m, list) == JNI_TRUE;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+    return ok;
+#else
+    std::vector<char *> argv, envp;
+    for (std::string &a : g_args) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    std::vector<std::string> all(vars);
+    for (char **e = environ; *e; ++e) {  // las nuestras mandan
+        const std::string line(*e), key = line.substr(0, line.find('=') + 1);
+        bool ours = key == "PS2X_LOAD=" || key == "PS2X_SAVE=";
+        for (const std::string &v : vars) ours = ours || v.compare(0, key.size(), key) == 0;
+        if (!ours) all.push_back(line);
+    }
+    for (std::string &a : all) envp.push_back(a.data());
+    envp.push_back(nullptr);
+    pid_t pid = 0;
+    if (g_args.empty() || ::posix_spawn(&pid, g_args[0].c_str(), nullptr, nullptr, argv.data(), envp.data()) != 0) return false;
+    std::thread([pid] {
+        int status = 0;
+        ::waitpid(pid, &status, 0);
+        g_ps2xPaused = false;
+    }).detach();
+    return true;
+#endif
+}
+
+}  // namespace
+
+void program(int argc, char **argv) { g_args.assign(argv, argv + argc); }
+
+std::string file(const char *name) {
+    const char *dir = std::getenv("PES6_ONLINE_DIR");
+    return (dir ? std::string(dir) + "/" : std::string()) + name;
+}
+
+std::string version() {
+    std::error_code ec;
+    const auto size = g_args.size() > 2 ? std::filesystem::file_size(g_args[2], ec) : 0u;
+    return std::string(kVersion) + "-" + std::to_string(ec ? 0u : size);
+}
+
+bool start(const lobby::Match &m, const lobby::Link &link) {
+    std::remove(file("partido.txt").c_str());
+    g_ps2xPaused = true;  // en Android la quita volver al frente; en el Mac, el fin del proceso
+    const bool ok = launch({"PS2X_NET=" + std::to_string(m.side) + ":" + std::to_string(link.localPort) + ":" + m.peer, "PS2X_NET_ALT=" + m.local,
+                            "PS2X_NET_RELAY=" + link.server, "PS2X_NET_KEEP=" + link.hello, "PS2X_NET_SESSION=" + std::to_string(m.session),
+                            "PS2X_NET_DELAY=" + std::to_string(m.delay), "PS2X_CYCLE_TIMED=1", "PS2X_IOP_THREAD=0", "PES6_SKIP=0", "PES6_MOVIES=0",
+                            "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name});
+    if (!ok) g_ps2xPaused = false;
+    return ok;
+}
+
+std::string outcome(const std::string &rival) {
+    std::string how;
+    std::getline(std::ifstream(file("partido.txt")), how);
+    if (how == "fin") return "";
+    if (how == "perdido") return "Se perdió la conexión con " + rival + ".";
+    if (how == "separado") return "El partido se cortó: los dos equipos dejaron de coincidir.";
+    return "El partido se cerró antes de terminar.";
+}
+
+void prepareMatch() {
+    if (!std::getenv("PES6_ONLINE_MATCH")) return;
+    g_isMatch = true;
+    ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
+    ps2x::net::onEnd([](ps2x::net::End e) { finish(e == ps2x::net::End::Apart ? "separado" : "perdido"); });
+}
+
+void leaveMatch(PS2Runtime &runtime) {
+    if (g_isMatch && !ps2x::net::warming(runtime.eeScheduler().currentVSyncTick())) finish("fin");
+}
+
+}  // namespace pes6::online

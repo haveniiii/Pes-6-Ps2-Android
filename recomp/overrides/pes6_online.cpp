@@ -16,6 +16,7 @@
 #include <string>
 #include <thread>
 
+#include "pes6_online_match.h"
 #include "pes6_online_ui.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -107,25 +108,32 @@ struct Net final : Requests {
     void cancel() override { if (c) c->cancel(); }
     void clearError() override { if (c) c->clearError(); }
     void rename(const std::string &n) override {
-        std::ofstream(kNameFile) << n << "\n";
+        std::ofstream(file("online.txt")) << n << "\n";
         if (c) c->rename(n);
     }
-    static constexpr const char *kNameFile = "online.txt";
 } g_net;
 std::unique_ptr<Ui> g_ui;
 Screen g_shown;
 
-void connect() {
-    std::string name;
-    std::getline(std::ifstream(Net::kNameFile), name);
-    if (name.empty()) name = "JUGADOR " + std::to_string(std::random_device{}() % 900u + 100u);
+// Partido en curso o recién terminado: el juego queda en pausa mientras corre el otro proceso, así que el cuadro que sigue al
+// de abrirlo ya es la vuelta.
+struct { lobby::Link link; uint32_t session = 0u; std::string rival; bool open = false; int back = 0; } g_match;
+
+std::unique_ptr<lobby::Client> client(const std::string &name, uint16_t localPort, std::string token) {
     const char *at = std::getenv("PS2X_LOBBY");  // <servidor>:<puerto>
     const std::string server = at ? at : "";
     const size_t colon = server.rfind(':');
     const int port = colon == std::string::npos ? 0 : std::atoi(server.c_str() + colon + 1);
-    const bool set = port > 0 && port < 65536;
-    if (set) g_net.c = std::make_unique<lobby::Client>(server.substr(0, colon), static_cast<uint16_t>(port), 0, name, "pes6-ps2-1");
-    g_ui = std::make_unique<Ui>(g_net, name, set ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
+    if (port <= 0 || port > 65535) return nullptr;
+    return std::make_unique<lobby::Client>(server.substr(0, colon), static_cast<uint16_t>(port), localPort, name, version(), std::move(token));
+}
+
+void connect() {
+    std::string name;
+    std::getline(std::ifstream(file("online.txt")), name);
+    if (name.empty()) name = "JUGADOR " + std::to_string(std::random_device{}() % 900u + 100u);
+    g_net.c = client(name, 0, "");
+    g_ui = std::make_unique<Ui>(g_net, name, g_net.c ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
 }
 
 void disconnect() {
@@ -134,6 +142,34 @@ void disconnect() {
         std::thread([c = std::move(g_net.c)] {}).detach();  // cerrar puede esperar al DNS
     }
     g_ui.reset();
+}
+
+// Lo que ven las páginas. false: todavía volviendo de un partido, la pantalla queda como está.
+bool look(lobby::View &v) {
+    if (g_match.open) {
+        g_match.open = false;
+        g_match.back = 1;
+        g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token);
+        g_ui->notice(outcome(g_match.rival));
+    }
+    if (!g_net.c) return true;
+    v = g_net.c->view();
+    if (v.match.session != 0u && v.match.session == g_match.session) {  // el que ya se jugó
+        g_net.c->over();
+        v.match = {};
+    }
+    if (g_match.back != 0) {
+        if (++g_match.back < 300 && (!v.online || (v.room.empty() && g_match.back < 90))) return false;
+        g_match.back = 0;
+    }
+    if (v.match.session == 0u || g_match.session == v.match.session) return true;
+    g_match.link = g_net.c->link();
+    g_match.session = v.match.session;
+    g_match.rival = v.match.name;
+    g_net.c.reset();  // el partido usa el mismo puerto
+    if (start(v.match, g_match.link)) g_match.open = true;
+    else { g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token); g_ui->notice("No se pudo abrir el partido."); }
+    return true;
 }
 
 // ---- dibujo
@@ -211,6 +247,7 @@ bool ours(uint8_t *rdram, R5900Context *ctx, uint32_t entry) {
 
 void mainMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     g_ram = rdram;
+    leaveMatch(*runtime);
     if (ctx->pc == kMainMenu && rd(0x930004u) == kSelectOverlay) wr(kMainJump + kNetwork * 4u, kOpensSub);
     g_mainMenu(rdram, ctx, runtime);
 }
@@ -223,9 +260,16 @@ void buildSubHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 }
 
 void subMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    leaveMatch(*runtime);
     if (!ours(rdram, ctx, kSubMenu) || !g_ui || g_block == 0u) return g_subMenu(rdram, ctx, runtime);
     const Key k = pressed();
-    if (!g_ui->step(g_net.c ? g_net.c->view() : lobby::View{}, k)) {
+    lobby::View v;
+    if (!look(v)) {
+        setReturnS32(ctx, 0);
+        ctx->pc = getRegU32(ctx, 31);
+        return;
+    }
+    if (!g_ui->step(v, k)) {
         disconnect();
         return begin(0, leave(), rdram, ctx, runtime);
     }
@@ -259,6 +303,7 @@ void install(PS2Runtime &runtime) {
     if (runtime.lookupFunction(kText) != textHook) g_text = runtime.lookupFunction(kText);
     runtime.registerFunction(kText, textHook);
     runtime.registerFunction(kResume, resume);
+    prepareMatch();
 }
 
 }  // namespace pes6::online

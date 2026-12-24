@@ -21,7 +21,7 @@ static void until(const char *what, const std::function<bool()> &f) {
 int main(int, char **argv) {
     const uint16_t port = static_cast<uint16_t>(std::atoi(argv[1]));
     Client a("127.0.0.1", port, 0, "Ana", "v1"), b("127.0.0.1", port, 0, "Beto", "v1");
-    until("conexion", [&] { return a.view().online && b.view().online && !a.token().empty(); });
+    until("conexion", [&] { return a.view().online && b.view().online && !a.link().token.empty(); });
 
     a.askRooms();
     until("salas", [&] { return a.view().rooms.size() == 2 && a.view().rooms[1].name == "Dos" && a.view().rooms[0].max == 16; });

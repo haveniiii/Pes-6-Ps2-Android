@@ -10,5 +10,6 @@ namespace pes6::online {
 using GuestFn = void (*)(uint8_t *, R5900Context *, PS2Runtime *);
 GuestFn wrap(uint32_t addr, GuestFn fn);  // funciones de select.ovl, al activar un overlay
 void install(PS2Runtime &runtime);
+void program(int argc, char **argv);  // main: lo que hay que volver a abrir para el partido
 
 }  // namespace pes6::online
