@@ -1,0 +1,98 @@
+package org.ps2recomp.pes6;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+/** Entrada de la app: si falta el ISO, se elige con el selector de Android y se copia a la carpeta de la app; si está, abre el juego. */
+public class IsoActivity extends Activity {
+
+    private static final int PICK = 1;
+    private static final long MIN_BYTES = 1L << 30;  // el disco de PES6 pesa 1,6 GB: descarta de entrada un archivo equivocado
+
+    private TextView text;
+    private Button button;
+    private volatile boolean closed;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        File dir = getExternalFilesDir(null);
+        String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
+        if (isos != null && isos.length > 0) { play(); return; }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        text = new TextView(this);
+        text.setGravity(Gravity.CENTER);
+        text.setTextSize(20);
+        text.setPadding(48, 0, 48, 48);
+        text.setText("Elige la ISO de PES6 de PS2.\nSe copia una sola vez y necesita unos 4 GB libres.");
+        button = new Button(this);
+        button.setText("Elegir ISO");
+        button.setOnClickListener(v -> startActivityForResult(
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
+        box.addView(text);
+        box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(box);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
+        button.setEnabled(false);
+        Uri uri = data.getData();
+        new Thread(() -> copy(uri)).start();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closed = true;
+        super.onDestroy();
+    }
+
+    private void copy(Uri uri) {
+        File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
+        try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
+            if (in == null) throw new IOException("no se pudo abrir el archivo");
+            byte[] buffer = new byte[1 << 20];
+            long done = 0;
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                if (closed) throw new IOException("copia cancelada");
+                out.write(buffer, 0, n);
+                long before = done >> 24;
+                done += n;
+                if (done >> 24 != before) show("Copiando la ISO: " + (done >> 20) + " MB\nNo cierres la app.", false);
+            }
+            if (done < MIN_BYTES) throw new IOException("ese archivo no es la ISO de PES6");
+            out.getFD().sync();
+        } catch (IOException | SecurityException e) {
+            part.delete();
+            show("No se pudo copiar: " + e.getMessage(), true);
+            return;
+        }
+        if (!part.renameTo(new File(dir, "pes6.iso"))) { show("No se pudo guardar la ISO.", true); return; }
+        runOnUiThread(() -> { if (!closed) play(); });
+    }
+
+    private void show(String message, boolean retry) {
+        runOnUiThread(() -> { text.setText(message); button.setEnabled(retry); });
+    }
+
+    private void play() {
+        startActivity(new Intent(this, Pes6Activity.class));
+        finish();
+    }
+}

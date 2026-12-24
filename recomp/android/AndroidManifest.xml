@@ -18,6 +18,17 @@
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <profileable android:shell="true" />  <!-- simpleperf desde adb shell -->
+        <!-- Pide el ISO la primera vez; las pruebas por adb abren Pes6Activity directo. -->
+        <activity android:name="org.ps2recomp.pes6.IsoActivity"
+            android:label="PES6"
+            android:screenOrientation="landscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name="org.ps2recomp.pes6.Pes6Activity"
             android:label="PES6"
             android:screenOrientation="landscape"
@@ -26,10 +37,6 @@
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
             android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
         <!-- El partido online: otro proceso, porque el juego usa variables globales y aquí corren dos a la vez. -->
         <activity android:name="org.ps2recomp.pes6.MatchActivity"
