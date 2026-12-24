@@ -17,9 +17,11 @@ public class MatchActivity extends Pes6Activity {
 
     /** ps2x::net::Phase: 0 preparando, 1 jugando, 2 esperando al rival, 3 el rival configura el partido, 4 cualquiera puede saltar la repetición. */
     private static native int nativePhase();
+    private static native int nativeLoaded();  // del arranque, 0 a 100
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String rival = "tu rival";
+    private boolean home = true;
 
     @Override
     protected String[] getArguments() {
@@ -32,10 +34,13 @@ public class MatchActivity extends Pes6Activity {
         for (String v : getArguments()) {  // antes de cargar la biblioteca: el nativo lee estas variables una sola vez
             String key = v.substring(0, v.indexOf('=')), value = v.substring(key.length() + 1);
             if (key.equals("PES6_ONLINE_RIVAL")) rival = value;
+            if (key.equals("PS2X_NET")) home = value.startsWith("0");
             try { Os.setenv(key, value, true); } catch (ErrnoException e) { Log.e("Pes6Match", key, e); }
         }
         super.onCreate(savedInstanceState);
-        TextView curtain = new TextView(this);  // tapa el arranque acelerado
+        LoadingView loading = new LoadingView(this, rival, home);  // tapa el arranque acelerado
+        addContentView(loading, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView curtain = new TextView(this);
         curtain.setGravity(Gravity.CENTER);
         curtain.setTextColor(Color.WHITE);
         curtain.setTextSize(20);
@@ -47,14 +52,17 @@ public class MatchActivity extends Pes6Activity {
             public void run() {
                 int phase = 0;
                 try { phase = nativePhase(); } catch (UnsatisfiedLinkError e) { /* la biblioteca aún no carga */ }
+                if (phase == 0 && shown == 0) {
+                    try { loading.setLoaded(nativeLoaded()); } catch (UnsatisfiedLinkError e) { /* igual */ }
+                }
                 if (phase != shown) {
                     shown = phase;
-                    curtain.setVisibility(phase == 1 ? View.GONE : View.VISIBLE);
-                    curtain.setBackgroundColor(phase == 0 ? Color.BLACK : phase == 2 ? 0x99000000 : Color.TRANSPARENT);
+                    loading.setVisibility(phase == 0 ? View.VISIBLE : View.GONE);
+                    curtain.setVisibility(phase <= 1 ? View.GONE : View.VISIBLE);
+                    curtain.setBackgroundColor(phase == 2 ? 0x99000000 : Color.TRANSPARENT);
                     curtain.setGravity(phase >= 3 ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
                     curtain.setPadding(0, phase == 4 ? curtain.getRootView().getHeight() / 8 : 0, 0, 0);  // bajo la barra del visor
-                    curtain.setText(phase == 0 ? "Partido contra " + rival + "\nPreparando..."
-                            : phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
+                    curtain.setText(phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
                 }
                 handler.postDelayed(this, 250);
             }
