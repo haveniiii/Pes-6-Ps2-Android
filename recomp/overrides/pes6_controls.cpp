@@ -8,7 +8,7 @@
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 
-int ps2PadGait();  // ps2_pad.cpp: 0 nada, 1 correr, 2 lento
+int ps2PadGait(int pad);  // ps2_pad.cpp: 0 nada, 1 correr, 2 lento
 
 namespace pes6::controls {
 namespace {
@@ -23,8 +23,10 @@ void commandsHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     const bool entry = ctx->pc == kCommands && rd(rdram, kCommands) == kFirstOp;
     const uint32_t player = getRegU32(ctx, 4) & kRamMask, ra = getRegU32(ctx, 31);
     g_commands(rdram, ctx, runtime);
-    const int gait = ps2PadGait();
-    if (!entry || ctx->pc != ra || gait == 0 || rdram[player + 0x47u] != 0u) return;  // solo quien maneja el mando 1
+    const uint8_t pad = rdram[player + 0x47u];  // qué mando lo maneja
+    if (!entry || ctx->pc != ra || pad > 1u) return;
+    const int gait = ps2PadGait(pad);
+    if (gait == 0) return;
     for (const uint32_t at : {player + 0xB0u, player + 0xB8u}) {
         const uint32_t held = withGait(rd(rdram, at), gait);
         std::memcpy(rdram + at, &held, 4);

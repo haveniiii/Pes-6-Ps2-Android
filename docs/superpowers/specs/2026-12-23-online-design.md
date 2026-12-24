@@ -42,6 +42,8 @@ Lo que separaba los partidos, y qué se hizo:
 | Audio y disco en un hilo aparte | `PS2X_IOP_THREAD=0` |
 | El salto de dibujo depende de ir atrasado | `PES6_SKIP=0` |
 | Seno y coseno de Android y macOS redondean distinto | Uno propio (`ps2_libm.h`), igual en todos; queda siempre activo |
+| La repetición de un gol lee la tarjeta de memoria (archivos y fechas de cada equipo) | En el online el juego no ve tarjeta; tampoco se tocan los guardados |
+| Hora y zona horaria del equipo | Reloj propio que avanza con el partido, zona fija |
 | Cámara Normal contra Lejana | **Pendiente:** acordar la misma al empezar |
 | Pantalla de otra proporción (16:9 contra 20:9) | **Pendiente:** ambos calculan con la misma y el otro ajusta la imagen, quizá con franjas |
 
@@ -55,6 +57,17 @@ La huella del online debe dejar fuera esas zonas y las listas de dibujo. El tel�
 entrada al estadio corre a 30.
 
 **Sin probar:** dos teléfonos distintos.
+
+### Etapa 1: la conexión (en curso)
+
+`PS2X_NET=<0|1>:<puerto>:<ip>:<puerto>` une dos copias por UDP (`ps2_lockstep.h`, `ps2_netplay.cpp`). Cada lectura de mandos es un turno: se envían
+los botones propios, se esperan los del rival y ambos se juegan 5 turnos después (`PS2X_NET_DELAY`). Cada paquete repite lo no confirmado. Cada 32
+turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de huella sin leer la memoria.
+
+- Dos copias en el Mac: 69 de 69 huellas iguales hasta el cuadro 44.400, con pausa, configuración y repeticiones.
+- Con 41 ms de ping y 5 % de pérdida simulados: ninguna espera en 1.800 turnos.
+- **Falta:** Mac contra teléfono, un partido completo en red, medir el retardo jugando.
+- Donde el juego lee los mandos a 30 por segundo (entrada al estadio), el retardo es el doble.
 
 ## Caminos para el partido
 
