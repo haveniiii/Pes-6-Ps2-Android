@@ -31,7 +31,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-3";
+constexpr const char *kVersion = "pes6-ps2-4";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;

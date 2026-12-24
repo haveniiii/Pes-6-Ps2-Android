@@ -61,7 +61,7 @@ def clean(s, n):
 
 
 def delay_for(ping):
-    """Cuadros de retardo para un ping entre teléfonos: la ida, más dos de margen. shortcut: fijo por partido, revisar en internet real."""
+    """Cuadros de retardo con que parte el partido, pasando por aquí; al verse directo cada teléfono lo ajusta solo (ps2_netplay.cpp)."""
     return max(5, min(12, math.ceil(ping / 2 / 16.7) + 2))
 
 
