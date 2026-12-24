@@ -78,6 +78,18 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
 - **Falta:** jugarlo con las manos para elegir el retardo.
 - Donde el juego lee los mandos a 30 por segundo (entrada al estadio), el retardo es el doble.
 
+### Etapas 2 a 4: servidor, menús y unión (2026-12-24)
+
+- **Servidor** (`server/salas.py`): salas, código, retos y reenvío del partido. Cliente en `recomp/overrides/pes6_lobby.cpp`.
+- **Menús** (`pes6_online_ui.h` decide qué mostrar, `pes6_online.cpp` lo dibuja): listas, título, ayuda y sonidos creados con las funciones
+  del juego. El servidor se indica con `PS2X_LOBBY=<ip>:<puerto>`; el nombre se guarda en `online.txt`.
+- **Unión** (`pes6_online_match.cpp`): el partido corre en un proceso aparte (en Android, `MatchActivity`). Arranca de cero a toda velocidad con
+  botones guionados hasta "Select Team" (vblank 2100), así los dos equipos parten iguales sin guardar ni repartir archivos del juego. El juego
+  normal queda en pausa y al volver sigue en la sala.
+- **Camino de los paquetes:** se prueban a la vez la dirección pública, la del WiFi y el servidor; en cuanto hay ida y vuelta directa, solo esa.
+- Comprobado en el Mac con dos copias: reto, partido, salida a la sala, segundo reto, todo por el servidor (`PS2X_NET_NODIRECT=1`), rival que
+  se cae (10 s y vuelve con aviso) y entrada al estadio con 42 ms y 2 % de pérdida: 16 huellas de 16 iguales y ninguna espera.
+
 ## Caminos para el partido
 
 | | A. Mismo partido en los dos (elegido) | B. Uno manda y el otro recibe | C. Revivir el online original |
@@ -148,10 +160,8 @@ Cada una termina en algo que se puede probar. **Si la 0 falla, se elige otro cam
 ## Riesgos
 
 1. **Procesadores distintos** podrían redondear distinto. Mac y un teléfono dan lo mismo; falta un segundo modelo de teléfono.
-2. **Empezar iguales:** el estado completo comprimido pesa 17 MB, mucho para enviarlo en cada partido. La idea es que ambos lleguen al saque
-   desde un punto limpio con la misma configuración.
-3. **Menús:** aún no se sabe cuánto cuesta crear ventanas con las funciones del juego. Se prueba una pantalla antes de hacer todas.
-4. **Fps:** la caída de un teléfono afecta a los dos.
+2. **Memoria:** durante el partido hay dos juegos abiertos; en un teléfono con poca, Android podría cerrar el que quedó en pausa.
+3. **Fps:** la caída de un teléfono afecta a los dos.
 
 ## Fuera de esta fase
 

@@ -4,6 +4,9 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,9 +29,12 @@ public class MatchActivity extends Pes6Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        for (String v : getArguments()) {  // antes de cargar la biblioteca: el nativo lee estas variables una sola vez
+            String key = v.substring(0, v.indexOf('=')), value = v.substring(key.length() + 1);
+            if (key.equals("PES6_ONLINE_RIVAL")) rival = value;
+            try { Os.setenv(key, value, true); } catch (ErrnoException e) { Log.e("Pes6Match", key, e); }
+        }
         super.onCreate(savedInstanceState);
-        for (String v : getArguments())
-            if (v.startsWith("PES6_ONLINE_RIVAL=")) rival = v.substring(v.indexOf('=') + 1);
         TextView curtain = new TextView(this);  // tapa el arranque acelerado
         curtain.setGravity(Gravity.CENTER);
         curtain.setTextColor(Color.WHITE);
