@@ -44,6 +44,9 @@ int main() {
         {"penal en contra", at(4, 14, 16, 4, false, 3), FC_SAVE},
     };
     int bad = 0;
+    at(4, 14, 16, 2, true, 14);   // en red este equipo puede ser el mando 2: el lateral es del rival
+    ram[0x592828] = 1; ram[0x592829] = 0; ram[0x592838] = 3;
+    if (pes6Situation(ram.data(), false, 1) != FC_DEFEND) { std::printf("mando 2: lateral del rival\n"); ++bad; }
     for (const auto &c : t)
         if (c.got != c.want) { std::printf("%s: dio %d, debia dar %d\n", c.name, c.got, c.want); ++bad; }
     return bad;
