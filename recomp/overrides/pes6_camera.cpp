@@ -3,6 +3,7 @@
 // punto y con más ángulo. CameraWork no se toca, así que ni la amortiguación ni la dirección del stick cambian.
 // El método y las direcciones son de github.com/kilnan/pes6-recomp, pes6_camera.cpp (GPL-3.0) [kilnan].
 #include "pes6_camera.h"
+#include "ps2_netplay.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 
@@ -25,6 +26,12 @@ constexpr uint32_t kHidePart = 0x181F20u;    // (grupo, parte, visible)
 constexpr uint32_t kEnabled = 0x520560u, kCurrent = 0x5203B4u;
 constexpr uint32_t kModule = 0x3FB0A0u;
 constexpr uint32_t kFocal = kModule + 0x50u, kFar = kModule + 0x70u, kMatrix = kModule + 0x190u;
+
+// En red el juego calcula siempre con la más abierta: lo que se ve cambia lo que procesa, y dos cámaras separan los partidos.
+// La elegida aquí se logra al dibujar (zoom).
+int chosen() { return std::clamp(g_ps2xCam.load(std::memory_order_relaxed), 0, 2); }
+int level() { return ps2x::net::active() ? 2 : chosen(); }
+float g_zoom = 1.0f;
 
 struct Level { float dist, height, fov; };
 constexpr Level kLevels[3] = {{1.0f, 1.0f, 1.0f}, {1.05f, 1.12f, 1.2f}, {1.1f, 1.25f, 1.4f}};
@@ -74,6 +81,10 @@ void move(uint8_t *ram, const Level &to, float s) {
         m[3][c] = -dot(eye2, a);
     }
     std::memcpy(ram + kMatrix, m, sizeof(m));
+    const Level &own = kLevels[chosen()];
+    const float od = 1.0f + (own.dist - 1.0f) * s, oh = 1.0f + (own.height - 1.0f) * s;
+    const V3 mine{from.x * od, from.y * oh, from.z * od};
+    g_zoom = (1.0f + (to.fov - 1.0f) * s) / (1.0f + (own.fov - 1.0f) * s) * len2 / std::sqrt(dot(mine, mine));
     wr(ram, kFar, rd<float>(ram, kFar) + std::max(0.0f, len2 - len));  // la tribuna de enfrente sigue dentro
     wr(ram, kFocal, rd<float>(ram, kFocal) / (1.0f + (to.fov - 1.0f) * s));
 }
@@ -96,7 +107,7 @@ void applyHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
         std::memcpy(last, view, sizeof(view));
         const bool menu = g_seen > 0;
         if (g_seen) --g_seen;
-        if (g_ps2xCam.load(std::memory_order_relaxed) <= 0 || (!menu && !frozen)) g_blend = 0.0f;  // corte a otra cámara
+        if (level() == 0 || (!menu && !frozen)) g_blend = 0.0f;  // corte a otra cámara
         else if (menu) g_blend = std::min(1.0f, g_blend + 1.0f / kRamp);
         g_inStadium = false;
         g_pending = g_blend > 0.0f && rd<uint32_t>(rdram, kEnabled) != 0u;
@@ -142,10 +153,13 @@ void install(PS2Runtime &runtime) {
     hook(runtime, kHidePart, hideHook<kHidePart, 6, &g_part>, g_part);
 }
 
+float zoom() { return g_zoom; }
+
 void beforeProjection(uint8_t *rdram) {
+    if (g_blend == 0.0f) g_zoom = 1.0f;
     if (!g_pending) return;
     g_pending = false;
-    move(rdram, kLevels[std::clamp(g_ps2xCam.load(std::memory_order_relaxed), 0, 2)], g_blend);
+    move(rdram, kLevels[level()], g_blend);
 }
 
 }  // namespace pes6::camera

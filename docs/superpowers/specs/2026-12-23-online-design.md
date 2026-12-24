@@ -44,8 +44,8 @@ Lo que separaba los partidos, y qué se hizo:
 | Seno y coseno de Android y macOS redondean distinto | Uno propio (`ps2_libm.h`), igual en todos; queda siempre activo |
 | La repetición de un gol lee la tarjeta de memoria (archivos y fechas de cada equipo) | En el online el juego no ve tarjeta; tampoco se tocan los guardados |
 | Hora y zona horaria del equipo | Reloj propio que avanza con el partido, zona fija |
-| Cámara Normal contra Lejana | **Pendiente:** acordar la misma al empezar |
-| Pantalla de otra proporción (16:9 contra 20:9) | **Pendiente:** ambos calculan con la misma y el otro ajusta la imagen, quizá con franjas |
+| Cámara Normal contra Lejana | Resuelto: el juego calcula siempre con la más abierta y cada equipo acerca la imagen al dibujar (`docs/camara.md`) |
+| Pantalla de otra proporción (16:9 contra 20:9) | Resuelto: el juego calcula siempre a 2,4:1 y cada equipo muestra su parte; una pantalla más ancha que eso lleva franjas |
 
 **Partido completo con dos mandos**, desde la pantalla de elegir lados hasta los *highlights* finales (57.000 cuadros, Mac contra teléfono):
 96 de 96 huellas iguales en ciclos, scratchpad, VU0, VU1, IOP, registros y tareas. En la RAM solo difieren:
@@ -69,7 +69,9 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
 - Mac contra teléfono por WiFi, 10.800 turnos (unos 4 minutos, parte del primer tiempo): 23 de 23 huellas iguales en ciclos, spr, vu, iop, io y
   tareas; ping de 3 a 9 ms; ambos a 60 en el partido desde el turno 3.600. La RAM difiere en 19 de 23: en las pruebas sin red eran los márgenes
   táctiles y la imagen, pero en esta corrida no se volcó para confirmarlo.
-- **Falta:** llegar al pitazo final en red, jugarlo con las manos para elegir el retardo, y acordar cámara y proporción al conectar.
+- Partido hasta el pitazo final entre dos copias en el Mac, una con cámara Lejana en 20:9 y otra con Normal en 16:9: 92 de 92
+  huellas de ciclos, procesadores y tareas iguales. La RAM difiere solo porque el marcador se coloca para cada pantalla.
+- **Falta:** jugarlo con las manos para elegir el retardo, y un partido completo por WiFi.
 - Donde el juego lee los mandos a 30 por segundo (entrada al estadio), el retardo es el doble.
 
 ## Caminos para el partido
@@ -122,7 +124,7 @@ Adelantar y corregir (*rollback*) no cabe: un cuadro cuesta 11–12 ms de 16,7 y
 
 - Sin cuentas ni contraseñas al principio: un nombre y una identidad anónima guardada en el teléfono.
 - Códigos de 6 caracteres sin letras confusas, con vencimiento y límite de intentos.
-- Solo se enfrentan quienes tienen la misma versión del juego y los mismos datos. Cámara y proporción de pantalla se acuerdan al empezar. Los partidos online usan los datos originales, sin ediciones locales.
+- Solo se enfrentan quienes tienen la misma versión del juego y los mismos datos. Cámara y pantalla son de cada jugador y no cambian el partido. Los partidos online usan los datos originales, sin ediciones locales.
 - Reto con vencimiento; quien está jugando no recibe retos.
 - En una conexión directa cada jugador conoce la IP del otro, igual que en PSP.
 

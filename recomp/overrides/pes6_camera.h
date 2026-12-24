@@ -10,5 +10,6 @@ namespace pes6::camera {
 void install(PS2Runtime &runtime);
 // Al entrar a 0x12A110, antes de que arme las matrices: mueve la cámara recién aplicada.
 void beforeProjection(uint8_t *rdram);
+float zoom();  // en red: cuánto acercar la imagen para que la cámara común se vea como la elegida aquí
 
 }  // namespace pes6::camera

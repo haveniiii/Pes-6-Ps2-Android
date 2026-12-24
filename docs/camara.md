@@ -18,3 +18,12 @@ porque salen de esas matrices. `CameraWork` no se toca.
   huecos, así que esas órdenes se saltan.
 
 Método, direcciones y valores del nivel 2: github.com/kilnan/pes6-recomp, `pes6_camera.cpp` y `GAME_CAMERA.md` §7 (GPL-3.0).
+
+## En red
+
+Lo que se ve decide qué objetos procesa el juego, así que dos cámaras (o dos pantallas) terminan separando el partido. En red el
+juego calcula siempre igual en todos los equipos: cámara 2 y proporción 2,4:1 (`kNetAspect`). La cámara y la pantalla de cada uno
+se logran al dibujar: `sendView` (`pes6_wide.cpp`) manda la escala por el registro `GS::kRegView` y `GS::vertexView` la aplica a
+los vértices del 3D (los del VU1, y desde el EE las sombras y la red del arco). El juego nunca lee ese resultado.
+
+La Normal en red se ve un poco más desde arriba que la original: el ojo es el de la cámara 2, solo que más cerca.

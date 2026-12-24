@@ -7,6 +7,7 @@
 #include "pes6_wide.h"
 #include "pes6_camera.h"
 
+#include "ps2_netplay.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 
@@ -22,6 +23,7 @@
 extern std::atomic<bool> g_ps2xTouchUi;  // host_sdl3.cpp: hay botones táctiles en pantalla
 extern std::atomic<int> g_ps2xMenu;      // host_sdl3.cpp: 1 = los botones táctiles muestran cruceta y símbolos
 extern std::atomic<float> g_ps2xAspect;  // host_sdl3.cpp: ancho / alto de la ventana
+extern const float kNetAspect;           // ídem: la proporción con que el juego calcula en red
 
 namespace pes6::wide {
 namespace {
@@ -52,9 +54,21 @@ void squeeze(uint8_t *ram, uint32_t at, float cx, float k) {
     std::memcpy(ram + at, m, sizeof(m));
 }
 
-float centre(const uint8_t *ram, uint32_t at) {  // fila 2 de una matriz de pantalla: centro * w
+float centre(const uint8_t *ram, uint32_t at, uint32_t axis = 0u) {  // fila 2 de una matriz de pantalla: centro * w
     const float w = rdf(ram, at + 0x2Cu);
-    return w != 0.0f ? rdf(ram, at + 0x20u) / w : 0.0f;
+    return w != 0.0f ? rdf(ram, at + 0x20u + axis * 4u) / w : 0.0f;
+}
+
+// En red el 3D se calcula igual en todos los equipos y se escala al dibujar (GS::View): v' = c + (v - c) * s.
+struct View { float sx = 1.0f, sy = 1.0f, cx = 256.0f, cy = 256.0f; } g_view;  // centro en puntos de la capa 2D
+
+void sendView(uint8_t *rdram, PS2Runtime *runtime) {
+    const float cx = centre(rdram, 0x3FB1B0u), cy = centre(rdram, 0x3FB1B0u, 1u), z = camera::zoom();
+    g_view = {g_k * kNetAspect * 0.75f * z, z, cx - 1792.0f, cy - 1792.0f};
+    const auto fixed = [](float v, float unit) { return uint64_t(std::clamp(std::lround(v * unit), 0l, 65535l)); };
+    const uint64_t packet[4] = {1u | (1u << 15) | (1ull << 60), 0xEu,
+                                fixed(g_view.sx, 4096.0f) | fixed(g_view.sy, 4096.0f) << 16 | fixed(cx, 16.0f) << 32 | fixed(cy, 16.0f) << 48, GS::kRegView};
+    runtime->memory().submitGifPacket(GifPathId::Path2, reinterpret_cast<const uint8_t *>(packet), sizeof(packet));
 }
 
 void projHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
@@ -66,13 +80,16 @@ void projHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
         camera::beforeProjection(rdram);
     }
     g_origProj(rdram, ctx, runtime);
-    if (ctx->pc != back || g_k == 1.0f) return;
+    const bool net = ps2x::net::active();
+    const float k = net ? 1.0f / (kNetAspect * 0.75f) : g_k;
+    if (ctx->pc != back || k == 1.0f) return;
+    if (net) sendView(rdram, runtime);
     const float c = centre(rdram, 0x3FB1B0u), c0 = centre(rdram, 0x3FB1F0u);
-    squeeze(rdram, 0x3FB1B0u, c, g_k);    // vista -> pantalla
-    squeeze(rdram, 0x3FB1F0u, c0, g_k);   // ídem, centro en 0
-    squeeze(rdram, 0x3FB2B0u, c, g_k);    // mundo -> pantalla
-    squeeze(rdram, 0x3FB2F0u, c0, g_k);
-    squeeze(rdram, 0x3FB330u, 0.0f, g_k); // recorte
+    squeeze(rdram, 0x3FB1B0u, c, k);    // vista -> pantalla
+    squeeze(rdram, 0x3FB1F0u, c0, k);   // ídem, centro en 0
+    squeeze(rdram, 0x3FB2B0u, c, k);    // mundo -> pantalla
+    squeeze(rdram, 0x3FB2F0u, c0, k);
+    squeeze(rdram, 0x3FB330u, 0.0f, k); // recorte
 }
 
 // ---- 2D
@@ -527,7 +544,15 @@ void placeHud(uint8_t *ram, const Object &o, uint32_t to, bool frames) {
             if (!frames && s.b.y1 - s.b.y0 == 16.0f && w >= 24.0f) dx += right ? 428.0f - s.b.x1 : 83.0f - s.b.x0;  // el nombre, junto al puesto
             shiftStrip(ram, s, dx);
         } else {  // cursor y flechas: van sobre el 3D, solo se angostan
-            eachVertex(ram, s, [&](uint32_t a, float x, float) { setX(ram, a, c + (x - c) * g_k); });
+            float to = c, dy = 0.0f;
+            if (ps2x::net::active()) {  // siguen al 3D, que se escala al dibujar
+                to = std::clamp(g_view.cx + (c - g_view.cx) * g_view.sx, 8.0f, 504.0f);
+                dy = std::clamp(g_view.cy + (s.b.y1 - g_view.cy) * g_view.sy, 48.0f, 470.0f) - s.b.y1;
+            }
+            eachVertex(ram, s, [&](uint32_t a, float x, float y) {
+                setX(ram, a, to + (x - c) * g_k);
+                if (dy != 0.0f) setY(ram, a, y + dy);
+            });
         }
     }
     if (!frames) return;
@@ -651,7 +676,7 @@ void sendHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
         const uint32_t end = rd(rdram, getRegU32(ctx, 4)) & kRamMask;
         if (g_dump) dump(rdram, end);
         uint32_t grow = 0u;
-        if (g_k != 1.0f) {
+        if (g_k != 1.0f || ps2x::net::active()) {  // en red siempre: agranda el paquete, y eso sí lo cuenta el juego
             const uint32_t cursor = getRegU32(ctx, 4) & kRamMask, base = getRegU32(ctx, 5) & kRamMask;
             const Object &first = g_objects.front();
             place(rdram, end, copyOf(rdram));
@@ -694,12 +719,12 @@ void tick(uint8_t *rdram, uint32_t scene) {
         g_texts = 0;
     }
     static const bool off = [] { const char *e = std::getenv("PES6_WIDE"); return e && e[0] == '0'; }();
-    const float ar = g_ps2xAspect.load(std::memory_order_relaxed);
+    const float screen = g_ps2xAspect.load(std::memory_order_relaxed), ar = ps2x::net::active() ? std::min(screen, kNetAspect) : screen;
     const float k = off || ar <= 4.0f / 3.0f ? 1.0f : (4.0f / 3.0f) / ar;
     g_edge = g_ps2xTouchUi.load(std::memory_order_relaxed) ? 150.0f : 12.0f;
     if (k != g_k) {
         g_k = k;
-        rdram[kProjDirty] = 1u;
+        if (!ps2x::net::active()) rdram[kProjDirty] = 1u;  // en red la memoria del juego no sabe de esta pantalla
         std::printf("[pes6] pantalla %.3f:1, k=%.4f\n", ar, k);
     }
     static const char *dir = std::getenv("PS2X_SNAP_DIR");
