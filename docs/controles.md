@@ -35,7 +35,7 @@ vacío esconde el botón. Prueba: `tests/cpp/test_situation.cpp`.
 
 | Dato | Dirección |
 |---|---|
-| Estado por niveles | `0xCBBDE0`: 4,1 se juega; 4,12,1 festejo o escena; 4,12,2 repetición y Highlights; nivel 0 distinto de 4, entrada |
+| Estado por niveles | `0xCBBDE0`: 4,1 se juega; 4,12,1 festejo o escena; 4,12,2 repetición, Highlights y menú del entretiempo (módulo en `0x8F6004`: 15 visor, 13 menú); nivel 0 distinto de 4, entrada |
 | Balón parado | `0x591F24`: 1 tiro libre, 2 lateral, 3 córner, 4 penal, 5 adelantado, 6 saque de arco, 7 saque inicial, 8 tanda de penales |
 | Equipo sin la pelota | `0x591E67 + equipo` = 1 |
 | Pelota a los pies / en manos del arquero | `0x591E4C` / `0x591F14` |

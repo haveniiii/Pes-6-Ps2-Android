@@ -45,6 +45,9 @@ class CppTest(unittest.TestCase):
     def test_online_ui(self):
         self._run("test_online_ui.cpp", std="c++20")
 
+    def test_replay_limit(self):
+        self._run("test_replay_limit.cpp")
+
     def test_lobby(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.bind(("127.0.0.1", 0))

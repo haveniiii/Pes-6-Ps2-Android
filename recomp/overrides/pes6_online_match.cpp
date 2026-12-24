@@ -1,4 +1,5 @@
 #include "pes6_online_match.h"
+#include "pes6_replay_limit.h"
 
 #include <atomic>
 #include <chrono>
@@ -30,7 +31,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-2";
+constexpr const char *kVersion = "pes6-ps2-3";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -175,6 +176,14 @@ bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime) {
     shown = page == kExhibition ? step : kSides;
     ps2x::net::onlyHost(shown == kSettings);
     return false;
+}
+
+void limitReplay(const uint8_t *rdram, PS2Runtime &runtime) {
+    if (!g_isMatch) return;
+    static ReplayLimit limit;
+    uint32_t module;
+    std::memcpy(&module, rdram + 0x8F6004u, 4);
+    ps2x::net::anySkips(limit.step(rdram + 0xCBBDE0u, module, runtime.eeScheduler().currentVSyncTick()));
 }
 
 void toFormation(uint8_t *rdram, uint32_t gp) {

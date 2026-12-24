@@ -5,6 +5,7 @@
 #include "pes6_camera.h"
 #include "pes6_controls.h"
 #include "pes6_online.h"
+#include "pes6_online_match.h"
 #include "pes6_overlays.h"
 #include "pes6_wide.h"
 #include "ps2_runtime.h"
@@ -89,7 +90,10 @@ void vsyncCount(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     const uint32_t ra = getRegU32(ctx, 31);
     if (value == g_vsyncLast && ra >= 0x13E310u && ra < 0x13E690u)
         runtime->eeScheduler().accountCycles(kSpinStepCycles);
-    if (value != g_vsyncLast) sceneTick(rdram);
+    if (value != g_vsyncLast) {
+        sceneTick(rdram);
+        pes6::online::limitReplay(rdram, *runtime);
+    }
     g_vsyncLast = value;
     setReturnS32(ctx, static_cast<int32_t>(value));
 }

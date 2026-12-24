@@ -26,4 +26,6 @@ void leaveMatch(PS2Runtime &runtime);  // se llama cuando el juego muestra el me
 bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime);
 void toFormation(uint8_t *rdram, uint32_t gp);
 
+void limitReplay(const uint8_t *rdram, PS2Runtime &runtime);  // una vez por cuadro: a los 10 s de repetición, START vale desde cualquiera de los dos mandos
+
 }  // namespace pes6::online

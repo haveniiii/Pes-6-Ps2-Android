@@ -44,6 +44,7 @@ Lo que separaba los partidos, y qué se hizo:
 | Seno y coseno de Android y macOS redondean distinto | Uno propio (`ps2_libm.h`), igual en todos; queda siempre activo |
 | La repetición de un gol lee la tarjeta de memoria (archivos y fechas de cada equipo) | En el online el juego no ve tarjeta; tampoco se tocan los guardados |
 | Hora y zona horaria del equipo | Reloj propio que avanza con el partido, zona fija |
+| El juego lee `VIF1_MARK` cuando se le llena la memoria de dibujo (`0x1398B0`) y el hilo gráfico contestaba según su velocidad: separó un partido en un gol | En red la lectura espera a que ese hilo termine lo pendiente (`ps2_memory.cpp`) |
 | Cámara Normal contra Lejana | Resuelto: el juego calcula siempre con la más abierta y cada equipo acerca la imagen al dibujar (`docs/camara.md`) |
 | Pantalla de otra proporción (16:9 contra 20:9) | Resuelto: el juego calcula siempre a 2,4:1 y cada equipo muestra su parte; una pantalla más ancha que eso lleva franjas |
 
@@ -90,6 +91,11 @@ turnos se compara el ciclo emulado, que cambia con cualquier diferencia: hace de
   ignora en los dos equipos y en Android se avisa) → Select Team → camisetas → formación y estrategia → partido. Volver desde los
   equipos lleva a la configuración, y volver desde ahí devuelve a los dos a la sala. El juego trae la configuración después de las
   camisetas; `orderPages` (`pes6_online_match.cpp`) corrige el paso entre cuadros y `fadeToFormation` hace sus dos fundidos.
+- **Repetición (24/12, pedido por haveniiii):** no tiene límite y la maneja quien marcó; pasados 10 s, START de cualquiera de los dos la cierra y Android
+  lo avisa. `{4, 12, 2}` en `0xCBBDE0` también es el menú del entretiempo: se distinguen por el módulo cargado en `0x8F6000` (15 repetición, 13 menú).
+  Comprobado con los botones de un partido real: quien marcó la cierra a los 7 s; el rival aprieta a los 5, 7 y 9 sin efecto y la cierra a los 12.
+- **Volver a jugar un partido para buscar una separación:** `PS2X_NET_PLAY=<archivo>` usa las líneas `[pad]` de los dos registros, sin rival, y anota el
+  ciclo cada 32 turnos.
 - **Al abrir la app ya no aparece el diálogo de 50/60 Hz:** se pone NTSC y se entra solo a su "Start Game".
 - **Camino de los paquetes:** se prueban a la vez la dirección pública, la del WiFi y el servidor; en cuanto hay ida y vuelta directa, solo esa.
 - Comprobado en el Mac con dos copias: reto, partido, salida a la sala, segundo reto, todo por el servidor (`PS2X_NET_NODIRECT=1`), rival que

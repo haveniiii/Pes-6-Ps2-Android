@@ -15,7 +15,7 @@ import android.widget.TextView;
 /** El partido online: el mismo juego en otro proceso (android:process), con sus variables como argumentos de SDL_main. */
 public class MatchActivity extends Pes6Activity {
 
-    /** ps2x::net::Phase: 0 preparando, 1 jugando, 2 esperando al rival, 3 el rival configura el partido. */
+    /** ps2x::net::Phase: 0 preparando, 1 jugando, 2 esperando al rival, 3 el rival configura el partido, 4 cualquiera puede saltar la repetición. */
     private static native int nativePhase();
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -51,9 +51,9 @@ public class MatchActivity extends Pes6Activity {
                     shown = phase;
                     curtain.setVisibility(phase == 1 ? View.GONE : View.VISIBLE);
                     curtain.setBackgroundColor(phase == 0 ? Color.BLACK : phase == 2 ? 0x99000000 : Color.TRANSPARENT);
-                    curtain.setGravity(phase == 3 ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
+                    curtain.setGravity(phase >= 3 ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
                     curtain.setText(phase == 0 ? "Partido contra " + rival + "\nPreparando..."
-                            : phase == 2 ? "Esperando a " + rival + "..." : rival + " elige la configuración");
+                            : phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
                 }
                 handler.postDelayed(this, 250);
             }
