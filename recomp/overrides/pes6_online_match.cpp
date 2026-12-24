@@ -32,7 +32,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-5";
+constexpr const char *kVersion = "pes6-ps2-6";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -43,7 +43,7 @@ constexpr ps2x::net::WarmStep kWarm[] = {
     {1150, {X, 0}}, {1230, {X, 0}},   {1310, {X, 0}}, {1390, {X, 0}}, {1490, {X, 0}}, {1700, {0, Right}}, {1800, {X, 0}},
 };
 constexpr uint64_t kReady = 1930u;
-bool g_isMatch = false;
+bool g_isMatch = false, g_cardsApplied = false;
 
 std::string hex(const PadCard &c) {
     const auto *b = reinterpret_cast<const uint8_t *>(&c);
@@ -167,10 +167,9 @@ void leaveMatch(PS2Runtime &runtime) {
 
 // Después del primer turno los dos equipos tienen los ajustes de ambos: se ponen en el mismo punto del reloj emulado.
 bool applyCards(uint8_t *rdram) {
-    static bool done = false;
     ps2x::net::Card cards[2];
-    if (done || !g_isMatch || !ps2x::net::cards(cards)) return false;
-    done = true;
+    if (g_cardsApplied || !g_isMatch || !ps2x::net::cards(cards)) return false;
+    g_cardsApplied = true;
     for (int pad = 0; pad < 2; ++pad) {
         PadCard c;
         std::memcpy(&c, cards[pad].data(), PadCard::kSize);
@@ -216,7 +215,7 @@ bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime) {
 
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime) {
     if (!g_isMatch) return;
-    hidePlayerSettings(rdram);
+    if (g_cardsApplied) lockSides(rdram);  // antes, el arranque guionado elige los lados
     static ReplayLimit limit;
     uint32_t module;
     std::memcpy(&module, rdram + 0x8F6004u, 4);

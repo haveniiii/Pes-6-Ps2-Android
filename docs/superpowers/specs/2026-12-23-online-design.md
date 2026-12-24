@@ -180,6 +180,6 @@ Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El text
 
 ## Lados y ajustes de jugador
 
-- Quien reta es siempre local (mando 1) y el otro visitante. La pantalla "Player Settings" la pasa el arranque guionado; en línea nadie puede volver a ella: se quita de los 22 menús de pausa (`hidePlayerSettings`), porque ahí se podía cambiar de lado en pleno partido.
+- Quien reta es siempre local (mando 1) y el otro visitante. La pantalla "Player Settings" la pasa el arranque guionado; desde la pausa se puede abrir para cambiar velocidad, nombre o número y cursor del arquero, pero el lado se repone en cada cuadro (`lockSides`).
 - Velocidad del cursor, nombre o número y cursor del arquero salen del registro del mando 1 de cada jugador (`0x3AA200`), que el juego llena desde el archivo de opciones al abrir. Viajan en cada paquete (`Card`), y tras el primer turno los dos equipos escriben los dos registros y llaman a `0x24D1B0`.
 - No viaja la configuración de botones: en línea se usa la normal.

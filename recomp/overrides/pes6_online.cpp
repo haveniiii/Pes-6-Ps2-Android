@@ -261,8 +261,13 @@ Steps fadeToFormation() {
     else if (co_await call{0x1B6A30u, {0u}} != 0u) toFormation(g_ram, getRegU32(g_ctx, 28));
 }
 
-// Lo que hace la pantalla de lados al confirmar: cursores, velocidad, arquero y nombres salen de los registros de los mandos.
-Steps usePadRecords() { co_await call{0x24D1B0u, {PadCard::kRecords}}; }
+// Lo que hace la pantalla de lados al confirmar: los registros de los mandos pasan al partido (cursores, velocidad, arquero y
+// nombres) y a las opciones, de donde los vuelve a leer "Player Settings" en la pausa.
+Steps usePadRecords() {
+    co_await call{0x24D1B0u, {PadCard::kRecords}};
+    co_await call{0x24CF50u, {PadCard::kRecords}};
+    co_await call{0x2209A0u, {PadCard::kRecords + 4u}};  // el del mando 1 se relee del nombre de usuario; aquí no hay tarjeta que lo traiga
+}
 
 void pageHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     g_ram = rdram;

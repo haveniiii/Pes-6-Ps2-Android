@@ -29,7 +29,7 @@ bool applyCards(uint8_t *rdram);
 bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime);
 void toFormation(uint8_t *rdram, uint32_t gp);
 
-// Una vez por cuadro: a los 10 s de repetición, START vale desde cualquiera de los dos mandos, y la pausa no ofrece cambiar de lado.
+// Una vez por cuadro: a los 10 s de repetición, START vale desde cualquiera de los dos mandos, y nadie cambia de lado.
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime);
 
 }  // namespace pes6::online
