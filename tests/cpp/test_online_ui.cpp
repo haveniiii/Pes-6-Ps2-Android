@@ -1,0 +1,99 @@
+// Las páginas de NETWORK sin juego ni red: qué muestran y qué piden.
+#include <cstdio>
+#include <cstdlib>
+
+#include "pes6_online_ui.h"
+
+using namespace pes6;
+using online::Key;
+
+struct Fake : online::Requests {
+    std::string log;
+    void askRooms() override { log += "salas "; }
+    void enter(const std::string &r) override { log += "entrar" + r + " "; }
+    void leave() override { log += "salir "; }
+    void askCode() override { log += "codigo "; }
+    void useCode(const std::string &c) override { log += "usar" + c + " "; }
+    void invite(const std::string &p) override { log += "retar" + p + " "; }
+    void answer(const std::string &p, bool y) override { log += (y ? "si" : "no") + p + " "; }
+    void cancel() override { log += "cancelar "; }
+    void rename(const std::string &n) override { log += "nombre" + n + " "; }
+    void clearError() override { log += "visto "; }
+};
+
+#define CHECK(c) do { if (!(c)) { std::printf("%s:%d %s | %s | %s\n", __FILE__, __LINE__, #c, f.log.c_str(), ui.screen().title.c_str()); std::exit(1); } } while (0)
+
+int main() {
+    Fake f;
+    online::Ui ui(f, "VICE");
+    lobby::View v;
+    v.self = "yo";
+    CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 4 && ui.screen().help == "Buscando el servidor...");
+    ui.step(v, Key::Ok);
+    CHECK(ui.screen().title == "NETWORK" && f.log.empty());  // sin servidor no se entra
+    v.online = true;
+
+    // código: rueda, huecos y envío
+    ui.step(v, Key::Down); ui.step(v, Key::Ok); ui.step(v, Key::None);
+    CHECK(ui.screen().title == "ENTRAR CON CÓDIGO" && ui.screen().items[0] == "[_] _  _  _  _  _ ");
+    for (int i = 0; i < 6; ++i) { ui.step(v, i % 2 ? Key::Up : Key::Down); ui.step(v, Key::Ok); }
+    CHECK(ui.screen().items[0].find('_') == std::string::npos);  // el sexto OK ya lo envía
+    CHECK(f.log == "usarA9A9A9 ");
+    f.log.clear();
+    v.error = "gone"; ui.step(v, Key::None); v.error.clear();
+    CHECK(f.log == "visto " && ui.screen().help == "Ya no está disponible.");
+    ui.step(v, Key::Back);
+    for (int i = 0; i < 250; ++i) ui.step(v, Key::None);
+    CHECK(ui.screen().title == "NETWORK" && ui.screen().help != "Ya no está disponible.");
+
+    // salas, reto propio y reto ajeno
+    f.log.clear();
+    ui.step(v, Key::Up); ui.step(v, Key::Up); ui.step(v, Key::Ok);
+    for (int i = 0; i < 3; ++i) ui.step(v, Key::None);
+    CHECK(ui.screen().title == "SALAS PÚBLICAS" && f.log == "salas ");
+    v.rooms = {{"0", "Chile 1", 5, 16}, {"1", "Chile 2", 2, 16}};
+    ui.step(v, Key::Down);
+    CHECK(ui.screen().cursor == 1 && ui.screen().items[1] == "Chile 2   2/16");
+    ui.step(v, Key::Ok);
+    v.room = "1"; v.roomName = "Chile 2"; v.ping = 10;
+    for (int i = 0; i < 20; ++i) v.players.push_back({"p" + std::to_string(i), "J" + std::to_string(i), i == 1, 20});
+    v.players.push_back({"yo", "VICE", false, 10});
+    ui.step(v, Key::None); ui.step(v, Key::None);
+    CHECK(ui.screen().title == "Chile 2" && ui.screen().items.size() == online::Ui::kRows && ui.screen().items[0] == "J0   30 ms");
+    f.log.clear();
+    ui.step(v, Key::Down); ui.step(v, Key::Ok);
+    CHECK(f.log.empty() && ui.screen().help == "Ese jugador está ocupado.");
+    ui.step(v, Key::Up); ui.step(v, Key::Up);
+    CHECK(ui.screen().items.back() == "J19   30 ms" && ui.screen().cursor == static_cast<int>(online::Ui::kRows) - 1);
+    ui.step(v, Key::Ok);
+    CHECK(f.log == "retarp19 ");
+    v.rival = {"p19", "J19", false, 30};
+    ui.step(v, Key::Ok);  // el mismo cuadro en que aparece no decide nada
+    CHECK(f.log == "retarp19 " && ui.screen().items.size() == 1);
+    ui.step(v, Key::Back);
+    CHECK(f.log == "retarp19 cancelar ");
+    v.rival = {}; ui.step(v, Key::Back);
+    CHECK(ui.screen().title == "Chile 2");
+    v.rival = {"p3", "J3", false, 30}; v.invited = true; f.log.clear();
+    ui.step(v, Key::None); ui.step(v, Key::Ok);
+    CHECK(f.log == "sip3 ");
+    ui.step(v, Key::Down); f.log.clear(); ui.step(v, Key::Ok);
+    CHECK(f.log == "nop3 ");
+    v.rival = {}; v.match.session = 7; v.match.name = "J3";
+    ui.step(v, Key::Back);
+    CHECK(ui.screen().title == "PARTIDO");
+    v.match = {}; ui.step(v, Key::None);
+    CHECK(ui.screen().title == "Chile 2");
+
+    // crear partida y salir
+    f.log.clear();
+    ui.step(v, Key::Back); v.room.clear(); v.players.clear();
+    ui.step(v, Key::Back); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::None);
+    CHECK(ui.screen().title == "NETWORK" && ui.screen().cursor == 0);
+    f.log.clear();
+    ui.step(v, Key::Ok); v.code = "K7M4Q2"; ui.step(v, Key::None);
+    CHECK(f.log == "codigo " && ui.screen().items[0] == "Código: K7M4Q2");
+    ui.step(v, Key::Back); v.code.clear();
+    CHECK(ui.step(v, Key::Back) == false);
+    return 0;
+}

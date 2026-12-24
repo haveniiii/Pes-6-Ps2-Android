@@ -4,6 +4,7 @@
 #include "game_overrides.h"
 #include "pes6_camera.h"
 #include "pes6_controls.h"
+#include "pes6_online.h"
 #include "pes6_overlays.h"
 #include "pes6_wide.h"
 #include "ps2_runtime.h"
@@ -347,7 +348,7 @@ void applyPes6(PS2Runtime &runtime) {
     if (!g_overlays) {
         g_overlays = std::make_unique<pes6::OverlayManager>(
             [&runtime](uint32_t a, pes6::GuestFn f) {
-                runtime.registerFunction(a, f == overlayTrap ? f : pes6::controls::wrap(a, f));
+                runtime.registerFunction(a, f == overlayTrap ? f : pes6::online::wrap(a, pes6::controls::wrap(a, f)));
             }, overlayTrap);
         for (size_t i = 0; i < pes6_all_overlay_images_count; ++i) g_overlays->add(pes6_all_overlay_images[i]);
     }
@@ -373,6 +374,7 @@ void applyPes6(PS2Runtime &runtime) {
         runtime.memory().deferDmaCopies(0x100000u, 0x430000u);
     pes6::wide::install(runtime);
     pes6::camera::install(runtime);
+    pes6::online::install(runtime);
     std::printf("[pes6] capa del juego aplicada (pid %d): %zu overlays, %zu enlaces\n", static_cast<int>(getpid()),
                 pes6_all_overlay_images_count, sizeof(kHle) / sizeof(kHle[0]));
     std::fflush(stdout);

@@ -1,7 +1,9 @@
 """Compila y ejecuta los tests C++ (sin el runtime de PS2Recomp)."""
 import os
 import shutil
+import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -11,7 +13,7 @@ CXX = shutil.which("clang++") or shutil.which("g++")
 
 @unittest.skipIf(CXX is None, "sin compilador C++")
 class CppTest(unittest.TestCase):
-    def _run(self, test_src, *srcs, std="c++17"):
+    def _run(self, test_src, *srcs, std="c++17", args=()):
         with tempfile.TemporaryDirectory() as d:
             exe = os.path.join(d, "t")
             cmd = [CXX, "-std=" + std, "-Wall", "-Wextra", "-Werror", "-I", os.path.join(ROOT, "recomp", "overrides"),
@@ -19,7 +21,7 @@ class CppTest(unittest.TestCase):
                    os.path.join(ROOT, "tests", "cpp", test_src), *[os.path.join(ROOT, s) for s in srcs], "-o", exe]
             c = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, "compilación falló:\n" + c.stderr[-3000:])
-            r = subprocess.run([exe], capture_output=True, text=True)
+            r = subprocess.run([exe, *args], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_read_overlay_header(self):
@@ -39,6 +41,21 @@ class CppTest(unittest.TestCase):
 
     def test_lockstep(self):
         self._run("test_lockstep.cpp")
+
+    def test_online_ui(self):
+        self._run("test_online_ui.cpp", std="c++20")
+
+    def test_lobby(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = str(s.getsockname()[1])
+        server = subprocess.Popen([sys.executable, os.path.join(ROOT, "server", "salas.py"), "--host", "127.0.0.1", "--port", port,
+                                   "--room", "Uno", "--room", "Dos"], stderr=subprocess.DEVNULL)
+        try:
+            self._run("test_lobby.cpp", "recomp/overrides/pes6_lobby.cpp", args=(port,))
+        finally:
+            server.terminate()
+            server.wait()
 
 
 if __name__ == "__main__":

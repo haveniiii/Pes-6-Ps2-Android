@@ -15,3 +15,4 @@ mc1/
 SLES_*
 __pycache__/
 .DS_Store
+online.txt

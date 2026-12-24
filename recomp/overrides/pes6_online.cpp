@@ -1,0 +1,264 @@
+// El menú principal de select.ovl guarda en gp-0x58E4 la entrada elegida (NETWORK = 9) y arma su submenú en 0x932720; 0x933180 lo
+// maneja en cada cuadro. Con NETWORK los dos son nuestros, y las listas se crean con las mismas funciones del juego.
+// Esas funciones pueden cederle el turno al planificador a mitad de camino, así que no se pueden llamar y esperar desde C++: cada
+// llamada deja a kResume como dirección de retorno y el resto sigue ahí, como corrutina.
+#include "pes6_online.h"
+
+#include <array>
+#include <coroutine>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <string>
+#include <thread>
+
+#include "pes6_online_ui.h"
+#include "ps2_runtime.h"
+#include "ps2_runtime_macros.h"
+
+namespace pes6::online {
+namespace {
+
+constexpr uint32_t kRamMask = 0x01FFFFFFu, kSelectOverlay = 19u, kNetwork = 9u;
+constexpr uint32_t kMainMenu = 0x9333B0u, kBuildSub = 0x932720u, kSubMenu = 0x933180u;
+constexpr uint32_t kResume = 0x3FFFF0u;           // zona de datos del ejecutable: nunca fue una función
+constexpr uint32_t kMainJump = 0x966400u, kOpensSub = 0x933504u;  // tabla de saltos del menú principal y el caso "abre submenú"
+constexpr uint32_t kPadRepeat = 0x8DC230u, kPadChoice = 0x8DC270u;
+constexpr uint32_t kText = 0x1F08B0u;             // texto por número; los nuestros son kOurs | desplazamiento en el bloque
+constexpr uint32_t kOurs = 0x7E000000u;
+// Bloque en la memoria del juego: punteros de la lista, título, ayuda y filas.
+constexpr uint32_t kTitleAt = 0x40u, kTitleSize = 0x20u, kHelpAt = 0x80u, kRowsAt = 0x180u, kRowSize = 0x60u, kBlock = kRowsAt + kRowSize * Ui::kRows;
+
+uint8_t *g_ram = nullptr;
+R5900Context *g_ctx = nullptr;
+uint32_t g_ra = 0u, g_block = 0u, g_titleAt = 0u;
+int32_t g_result = 0;  // lo que recibe el juego al terminar
+GuestFn g_mainMenu = nullptr, g_buildSub = nullptr, g_subMenu = nullptr, g_text = nullptr;
+bool g_leaving = false;
+
+uint32_t rd(uint32_t a) { uint32_t v; std::memcpy(&v, g_ram + (a & kRamMask), 4); return v; }
+void wr(uint32_t a, uint32_t v) { std::memcpy(g_ram + (a & kRamMask), &v, 4); }
+uint32_t gp(int32_t off) { return getRegU32(g_ctx, 28) + static_cast<uint32_t>(off); }
+
+struct Steps {
+    struct promise_type {
+        Steps get_return_object() { return {std::coroutine_handle<promise_type>::from_promise(*this)}; }
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        void return_void() {}
+        void unhandled_exception() { std::terminate(); }
+    };
+    std::coroutine_handle<promise_type> h;
+};
+std::coroutine_handle<Steps::promise_type> g_steps;
+
+struct call {  // co_await call{funcion, {argumentos}} -> v0
+    uint32_t fn;
+    std::array<uint32_t, 4> a{};
+    bool await_ready() const { return false; }
+    void await_suspend(std::coroutine_handle<>) const {
+        for (int i = 0; i < 4; ++i) SET_GPR_U32(g_ctx, 4 + i, a[static_cast<size_t>(i)]);
+        SET_GPR_U32(g_ctx, 31, kResume);
+        g_ctx->pc = fn;
+    }
+    uint32_t await_resume() const { return getRegU32(g_ctx, 2); }
+};
+
+void resume(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_ram = rdram;
+    g_ctx = ctx;
+    g_steps.resume();
+    if (!g_steps.done()) return;
+    g_steps.destroy();
+    g_steps = nullptr;
+    SET_GPR_U32(ctx, 31, g_ra);
+    if (g_leaving) {  // el juego hace el resto: suena, borra la lista y vuelve al menú principal
+        g_leaving = false;
+        ctx->pc = kSubMenu;
+        g_subMenu(rdram, ctx, runtime);
+        return;
+    }
+    setReturnS32(ctx, g_result);
+    ctx->pc = g_ra;
+}
+
+void begin(int32_t result, Steps s, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_ra = getRegU32(ctx, 31);
+    g_result = result;
+    g_steps = s.h;
+    resume(rdram, ctx, runtime);
+}
+
+// ---- el cliente
+
+struct Net final : Requests {
+    std::unique_ptr<lobby::Client> c;
+    void askRooms() override { if (c) c->askRooms(); }
+    void enter(const std::string &r) override { if (c) c->enter(r); }
+    void leave() override { if (c) c->leave(); }
+    void askCode() override { if (c) c->askCode(); }
+    void useCode(const std::string &s) override { if (c) c->useCode(s); }
+    void invite(const std::string &p) override { if (c) c->invite(p); }
+    void answer(const std::string &p, bool yes) override { if (c) c->answer(p, yes); }
+    void cancel() override { if (c) c->cancel(); }
+    void clearError() override { if (c) c->clearError(); }
+    void rename(const std::string &n) override {
+        std::ofstream(kNameFile) << n << "\n";
+        if (c) c->rename(n);
+    }
+    static constexpr const char *kNameFile = "online.txt";
+} g_net;
+std::unique_ptr<Ui> g_ui;
+Screen g_shown;
+
+void connect() {
+    std::string name;
+    std::getline(std::ifstream(Net::kNameFile), name);
+    if (name.empty()) name = "JUGADOR " + std::to_string(std::random_device{}() % 900u + 100u);
+    const char *at = std::getenv("PS2X_LOBBY");  // <servidor>:<puerto>
+    const std::string server = at ? at : "";
+    const size_t colon = server.rfind(':');
+    const int port = colon == std::string::npos ? 0 : std::atoi(server.c_str() + colon + 1);
+    const bool set = port > 0 && port < 65536;
+    if (set) g_net.c = std::make_unique<lobby::Client>(server.substr(0, colon), static_cast<uint16_t>(port), 0, name, "pes6-ps2-1");
+    g_ui = std::make_unique<Ui>(g_net, name, set ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
+}
+
+void disconnect() {
+    if (g_net.c) {
+        g_net.c->bye();
+        std::thread([c = std::move(g_net.c)] {}).detach();  // cerrar puede esperar al DNS
+    }
+    g_ui.reset();
+}
+
+// ---- dibujo
+
+void put(uint32_t at, const std::string &s, uint32_t room) {
+    size_t n = std::min<size_t>(s.size(), room - 1u);
+    while (n > 0 && n < s.size() && (static_cast<uint8_t>(s[n]) & 0xC0u) == 0x80u) --n;  // sin cortar una letra UTF-8
+    std::memcpy(g_ram + ((g_block + at) & kRamMask), s.data(), n);
+    g_ram[(g_block + at + n) & kRamMask] = 0;
+}
+
+Steps sync(Screen want, bool first) {  // por valor: la corrutina dura más que quien la llama
+    if (first) g_block = co_await call{0x154070u, {kBlock}};
+    if (first || want.items != g_shown.items) {
+        const uint32_t old = rd(gp(-0x4970));
+        if (old != 0u) co_await call{0x2133E0u, {old}};
+        const uint32_t list = co_await call{0x213450u, {}};
+        wr(gp(-0x4970), list);
+        for (uint32_t i = 0; i < want.items.size(); ++i) {
+            put(kRowsAt + i * kRowSize, want.items[i], kRowSize);
+            wr(g_block + i * 4u, g_block + kRowsAt + i * kRowSize);
+        }
+        co_await call{0x213F20u, {list, g_block, 0u, static_cast<uint32_t>(want.items.size())}};
+        co_await call{0x212E00u, {list, static_cast<uint32_t>(want.cursor)}};
+    } else if (want.cursor != g_shown.cursor) {
+        co_await call{0x212E00u, {rd(gp(-0x4970)), static_cast<uint32_t>(want.cursor)}};
+    }
+    if (first || want.help != g_shown.help) {
+        put(kHelpAt, want.help, kRowsAt - kHelpAt);
+        co_await call{0x23EA10u, {kOurs | kHelpAt}};
+    }
+    if (first || want.title != g_shown.title) {
+        g_titleAt = g_titleAt == kTitleAt ? kTitleAt + kTitleSize : kTitleAt;  // con el mismo número el juego no lo redibuja
+        put(g_titleAt, want.title, kTitleSize);
+        co_await call{0x23E780u, {kOurs | g_titleAt}};
+    }
+    if (first) {  // lo demás que hace 0x932720 al abrir un submenú
+        wr(gp(-0x496C), 1u);
+        co_await call{0x1B8380u, {1u}};
+        co_await call{0x23E0E0u, {2u}};
+        std::memset(g_ram + 0x966CF0u, 6, 11);
+        g_ram[0x966CF0u + kNetwork] = 8;
+        co_await call{0x23F510u, {2u}};
+        wr(gp(-0x4930), 1u);
+    }
+    g_shown = std::move(want);
+}
+
+Steps play(uint32_t sound, Screen want) {
+    if (sound != 0u) co_await call{0x26E840u, {sound}};
+    Steps s = sync(std::move(want), false);
+    // shortcut: una corrutina dentro de otra, a mano; con más niveles convendría un awaitable
+    for (s.h.resume(); !s.h.done(); s.h.resume()) co_await std::suspend_always{};
+    s.h.destroy();
+}
+
+Steps leave() {
+    co_await call{0x153FA0u, {g_block}};
+    g_block = 0u;
+    g_leaving = true;
+}
+
+Key pressed() {
+    const uint32_t choice = rd(kPadChoice), dir = rd(kPadRepeat);
+    if (choice == 1u) return Key::Ok;
+    if (choice == 2u) return Key::Back;
+    return dir == 0x10u ? Key::Up : dir == 0x20u ? Key::Down : dir == 0x40u ? Key::Left : dir == 0x80u ? Key::Right : Key::None;
+}
+
+bool ours(uint8_t *rdram, R5900Context *ctx, uint32_t entry) {
+    g_ram = rdram;
+    g_ctx = ctx;
+    return ctx->pc == entry && rd(0x930004u) == kSelectOverlay && rd(gp(-0x58E4)) == kNetwork;
+}
+
+void mainMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_ram = rdram;
+    if (ctx->pc == kMainMenu && rd(0x930004u) == kSelectOverlay) wr(kMainJump + kNetwork * 4u, kOpensSub);
+    g_mainMenu(rdram, ctx, runtime);
+}
+
+void buildSubHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    if (!ours(rdram, ctx, kBuildSub)) return g_buildSub(rdram, ctx, runtime);
+    connect();
+    g_ui->step({}, Key::None);
+    begin(1, sync(g_ui->screen(), true), rdram, ctx, runtime);
+}
+
+void subMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    if (!ours(rdram, ctx, kSubMenu) || !g_ui || g_block == 0u) return g_subMenu(rdram, ctx, runtime);
+    const Key k = pressed();
+    if (!g_ui->step(g_net.c ? g_net.c->view() : lobby::View{}, k)) {
+        disconnect();
+        return begin(0, leave(), rdram, ctx, runtime);
+    }
+    const Screen &want = g_ui->screen();
+    const uint32_t sound = k == Key::Ok ? 0x84028400u : k == Key::Back ? 0x84008401u : k != Key::None && want != g_shown ? 0x8400F802u : 0u;
+    if (sound == 0u && want == g_shown) {
+        setReturnS32(ctx, 0);
+        ctx->pc = getRegU32(ctx, 31);
+        return;
+    }
+    begin(0, play(sound, want), rdram, ctx, runtime);
+}
+
+void textHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    const uint32_t id = getRegU32(ctx, 4);
+    if (ctx->pc != kText || (id & 0xFF000000u) != kOurs) return g_text(rdram, ctx, runtime);
+    setReturnS32(ctx, static_cast<int32_t>(g_block + (id & 0xFFFFu)));
+    ctx->pc = getRegU32(ctx, 31);
+}
+
+}  // namespace
+
+GuestFn wrap(uint32_t addr, GuestFn fn) {
+    if (addr == kMainMenu) { g_mainMenu = fn; return mainMenuHook; }
+    if (addr == kBuildSub) { g_buildSub = fn; return buildSubHook; }
+    if (addr == kSubMenu) { g_subMenu = fn; return subMenuHook; }
+    return fn;
+}
+
+void install(PS2Runtime &runtime) {
+    if (runtime.lookupFunction(kText) != textHook) g_text = runtime.lookupFunction(kText);
+    runtime.registerFunction(kText, textHook);
+    runtime.registerFunction(kResume, resume);
+}
+
+}  // namespace pes6::online

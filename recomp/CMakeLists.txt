@@ -90,6 +90,8 @@ set(PES6_MAIN_SRC
     overrides/pes6_camera.cpp
     overrides/pes6_controls.cpp
     overrides/pes6_game.cpp
+    overrides/pes6_lobby.cpp
+    overrides/pes6_online.cpp
     overrides/pes6_overlays.cpp
     overrides/pes6_wide.cpp
     "${PES6_GEN_DIR}/ovl/pes6_ovl_images.cpp"
