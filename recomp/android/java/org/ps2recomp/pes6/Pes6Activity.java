@@ -18,6 +18,8 @@ import android.graphics.Shader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -64,8 +66,12 @@ public class Pes6Activity extends SDLActivity {
     /** Atlas de las letras (campo de distancia 384x300 de Barlow Condensed SemiBold, OFL). */
     private static native byte[] nativeFlowFont();
 
+    /** Servidor de salas (server/salas.py); PS2X_LOBBY en env.txt lo cambia. */
+    private static final String LOBBY = "servidor.example:27710";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        try { Os.setenv("PS2X_LOBBY", LOBBY, false); } catch (ErrnoException e) { Log.e(TAG, "PS2X_LOBBY", e); }
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         OverlayView overlay = new OverlayView(this, getExternalFilesDir(null));

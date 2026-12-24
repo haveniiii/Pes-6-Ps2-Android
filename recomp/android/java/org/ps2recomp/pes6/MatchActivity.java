@@ -52,6 +52,7 @@ public class MatchActivity extends Pes6Activity {
                     curtain.setVisibility(phase == 1 ? View.GONE : View.VISIBLE);
                     curtain.setBackgroundColor(phase == 0 ? Color.BLACK : phase == 2 ? 0x99000000 : Color.TRANSPARENT);
                     curtain.setGravity(phase >= 3 ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
+                    curtain.setPadding(0, phase == 4 ? curtain.getRootView().getHeight() / 8 : 0, 0, 0);  // bajo la barra del visor
                     curtain.setText(phase == 0 ? "Partido contra " + rival + "\nPreparando..."
                             : phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
                 }
