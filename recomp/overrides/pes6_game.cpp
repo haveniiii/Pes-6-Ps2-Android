@@ -157,6 +157,7 @@ void frameEndHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     static int run = 0;
     // Aquí ya salió todo lo del cuadro anterior y el siguiente reutiliza su memoria; con retraso caben dos cuadros en un vblank.
     if (ctx->pc == kFrameEnd) runtime->memory().finishDmaCopies();
+    if (ctx->pc == kFrameEnd && pes6::online::pauseFrame(rdram, ctx, runtime)) return;
     if (ctx->pc != kFrameEnd || mode == 0) return g_origFrameEnd(rdram, ctx, runtime);
     uint32_t scene;
     std::memcpy(&scene, rdram + 0x510FD0u, sizeof(scene));
@@ -378,7 +379,7 @@ void applyPes6(PS2Runtime &runtime) {
     // El hilo gráfico copia las listas de dibujo. El juego las conserva todo el cuadro (modelos y listas dobles, 96 % de los
     // bytes) salvo las variables de más abajo, que reescribe entre un envío y otro: docs/perf/2026-12-23-hilo-principal.md.
     if (const char *v = std::getenv("PES6_DMA_DEFER"); !v || v[0] != '0')
-        runtime.memory().deferDmaCopies(0x100000u, 0x430000u);
+        runtime.memory().deferDmaCopies(0x100000u, 0x5F0000u);
     pes6::wide::install(runtime);
     pes6::camera::install(runtime);
     pes6::online::install(runtime);

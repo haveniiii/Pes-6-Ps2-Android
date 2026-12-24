@@ -28,5 +28,15 @@ int main() {
     lockSides(ram.data());
     CHECK(ram[0x3AA201] == 0xFF && ram[0x3AA235] == 1 && ram[0x3AA269] == 10 && ram[0x3AA36D] == 10);
     CHECK(PadCard::read(ram.data(), 1) == c);
+
+    PadButtons b;
+    const uint8_t normal[16] = {8, 9, 10, 11, 12, 13, 14, 15, 8, 9, 10, 11, 16, 17, 18, 19};
+    b.raw[0] = 1, std::memcpy(b.raw + 15, normal, 16);
+    b.write(ram.data(), 1);
+    CHECK(ram[0x591994] == 1 && ram[0x5919A3] == 8 && ram[0x591970] == 0 && PadButtons::read(ram.data(), 1).valid());
+    PadButtons junk = b;
+    junk.raw[20] = 200;
+    junk.write(ram.data(), 1);
+    CHECK(!junk.valid() && ram[0x591994 + 20] == 13);
     return 0;
 }

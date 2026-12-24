@@ -30,6 +30,9 @@ class CppTest(unittest.TestCase):
     def test_overlay_manager(self):
         self._run("test_overlay_manager.cpp", "recomp/overrides/pes6_overlays.cpp")
 
+    def test_online_pause(self):
+        self._run("test_online_pause.cpp")
+
     def test_controls(self):
         self._run("test_controls.cpp")
 

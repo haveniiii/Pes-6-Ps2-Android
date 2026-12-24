@@ -22,7 +22,9 @@ Son una o dos ventanas por caso. Descartado: ADPF (10,8 contra 10,9 ms de trabaj
 GameThread usaba ~10,8 ms por vblank en un tiro libre. El 15 % era `sceDmaSend` (0x145200), casi todo memcpy: ~1 MB por cuadro en
 miles de trozos. Ahora copia el worker de VU1 (`deferDmaCopies`), con dos reglas halladas comparando cada envío con su origen:
 
-- Debajo de `0x430000` (3 % de los bytes) el juego reescribe entre un envío y otro: se copia al enviar. Vistos `0x3FC000` y `0x402800`.
+- Debajo de `0x5F0000` (3 % de los bytes) el juego reescribe entre un envío y otro: se copia al enviar. Vistos `0x3FC000` y `0x402800`.
+  Hasta el 24/12 el límite era `0x430000`: `0x43D480`–`0x43E0F0` también se reescribe, y según quién llegara primero el VU1 leía listas
+  cambiadas y la pantalla quedaba negra o rota (`[VU1 reserved lower]`). `PS2X_DMA_CHECK=1` avisa si aparece otra.
 - El resto dura un cuadro **del juego**: `finishDmaCopies` cierra lo pendiente en cada vblank y al terminar cada cuadro (`0x121310`).
   Solo con el vblank fallaba, porque con retraso caben dos cuadros en uno (matrices de jugadores en `0x48xxxx`).
 

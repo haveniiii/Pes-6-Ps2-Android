@@ -19,6 +19,7 @@
 #include "pes6_online_match.h"
 #include "pes6_pad_card.h"
 #include "pes6_online_ui.h"
+#include "ps2_netplay.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 
@@ -316,6 +317,48 @@ void textHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 }
 
 }  // namespace
+
+namespace {
+// 0x361A20 (lado, paquete) lo arma y 0x361B80 lo aplica: son del online de Konami, y siguen en el ejecutable.
+// shortcut: el paquete pasa por la pila libre del hilo principal, 8 KB más abajo; ninguna de las dos llega ahí.
+uint32_t scratch() { return (getRegU32(g_ctx, 29) - 0x2000u) & kRamMask & ~0xFu; }
+
+Steps keepSide(PauseNote *to) {
+    const uint32_t at = scratch(), side = static_cast<uint32_t>(ps2x::net::side());
+    co_await call{0x361A20u, {side, at}};
+    std::memcpy(to->team, g_ram + at, PauseNote::kTeam);
+    to->card = PadCard::read(g_ram, static_cast<int>(side));
+    to->buttons = PadButtons::read(g_ram, static_cast<int>(side));
+    to->valid = 1;
+}
+
+Steps applySides(std::array<PauseNote, 2> both) {
+    const uint32_t at = scratch();
+    for (uint32_t side = 0; side < 2u; ++side) {
+        if (!both[side].valid) continue;
+        std::memcpy(g_ram + at, both[side].team, PauseNote::kTeam);
+        co_await call{0x361B80u, {side, at}};
+        both[side].card.write(g_ram, static_cast<int>(side));
+        both[side].buttons.write(g_ram, static_cast<int>(side));
+    }
+    co_await call{0x24D1B0u, {PadCard::kRecords}};
+    co_await call{0x24CF50u, {PadCard::kRecords}};
+    co_await call{0x2209A0u, {PadCard::kRecords + 4u}};
+    // Lo que hace el menú de pausa al cerrarse: si hay cambios o se eligió otro pateador, rearma la jugada con ellos.
+    uint32_t loaded;
+    std::memcpy(&loaded, g_ram + 0x8FC480u, 4);
+    if (loaded == 0x27BDFFC0u) co_await call{0x8FC480u, {}};
+}
+}  // namespace
+
+bool pauseFrame(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_ram = rdram;
+    g_ctx = ctx;
+    PauseNote both[2];
+    if (pauseBack(both)) return begin(0, applySides({both[0], both[1]}), rdram, ctx, runtime), true;
+    if (PauseNote *to = pauseToKeep()) return begin(0, keepSide(to), rdram, ctx, runtime), true;
+    return false;
+}
 
 GuestFn wrap(uint32_t addr, GuestFn fn) {
     if (addr == kPage) { g_page = fn; return pageHook; }

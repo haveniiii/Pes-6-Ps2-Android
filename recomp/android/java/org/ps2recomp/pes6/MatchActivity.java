@@ -17,6 +17,8 @@ public class MatchActivity extends Pes6Activity {
 
     /** ps2x::net::Phase: 0 preparando, 1 jugando, 2 esperando al rival, 3 el rival configura el partido, 4 cualquiera puede saltar la repetición. */
     private static native int nativePhase();
+    /** pes6_online_match.cpp: bits 0-2 1 pausa pedida, 2 en pausa, 3 no te quedan, 4 listo; bit 3 la pediste tú; bits 4-7 cuántas quedan; bits 8+ segundos. */
+    private static native int nativeNote();
     private static native int nativeLoaded();  // del arranque, 0 a 100
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -45,6 +47,8 @@ public class MatchActivity extends Pes6Activity {
         curtain.setTextColor(Color.WHITE);
         curtain.setTextSize(20);
         addContentView(curtain, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PauseChip chip = new PauseChip(this);
+        addContentView(chip, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         handler.post(new Runnable() {
             int shown = -1;
 
@@ -64,6 +68,7 @@ public class MatchActivity extends Pes6Activity {
                     curtain.setPadding(0, phase == 4 ? curtain.getRootView().getHeight() / 8 : 0, 0, 0);  // bajo la barra del visor
                     curtain.setText(phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
                 }
+                try { chip.show(phase == 1 ? nativeNote() : 0, rival); } catch (UnsatisfiedLinkError e) { /* igual */ }
                 handler.postDelayed(this, 250);
             }
         });

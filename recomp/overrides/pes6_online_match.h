@@ -5,6 +5,7 @@
 #include <string>
 
 #include "pes6_lobby.h"
+#include "pes6_pad_card.h"
 
 class PS2Runtime;
 
@@ -31,5 +32,15 @@ void toFormation(uint8_t *rdram, uint32_t gp);
 
 // Una vez por cuadro: a los 10 s de repetición, START vale desde cualquiera de los dos mandos, y nadie cambia de lado.
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime);
+
+// Lo que un jugador trae de su pausa. `team` es el paquete que el propio juego armaba para su online: formación, táctica y cambios.
+struct PauseNote {
+    static constexpr uint32_t kTeam = 0x17Au;
+    uint8_t valid = 0, unused = 0, team[kTeam] = {};
+    PadCard card;
+    PadButtons buttons;
+};
+PauseNote *pauseToKeep();                // a solas y en la raíz del menú: dónde guardar lo de este lado; si no, nullptr
+bool pauseBack(PauseNote (&both)[2]);    // una vez al volver de la pausa: lo que trae cada uno
 
 }  // namespace pes6::online

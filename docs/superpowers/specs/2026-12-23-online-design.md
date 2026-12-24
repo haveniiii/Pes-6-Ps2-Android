@@ -182,4 +182,19 @@ Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El text
 
 - Quien reta es siempre local (mando 1) y el otro visitante. La pantalla "Player Settings" la pasa el arranque guionado; desde la pausa se puede abrir para cambiar velocidad, nombre o número y cursor del arquero, pero el lado se repone en cada cuadro (`lockSides`).
 - Velocidad del cursor, nombre o número y cursor del arquero salen del registro del mando 1 de cada jugador (`0x3AA200`), que el juego llena desde el archivo de opciones al abrir. Viajan en cada paquete (`Card`), y tras el primer turno los dos equipos escriben los dos registros y llaman a `0x24D1B0`.
-- No viaja la configuración de botones: en línea se usa la normal.
+- La configuración de botones guardada no viaja: el partido empieza con la normal y se puede cambiar en la pausa.
+
+## Pausa online
+
+- Cada jugador tiene 3 pausas de 70 s como máximo por partido. START solo la pide: toma efecto (y se descuenta) cuando el balón sale de juego. Con una pedida, la del otro no hace nada.
+- **Cada jugador tiene su propio menú de pausa completo, en su equipo, y lo que hace uno no toca lo del otro** (pedido por haveniiii).
+  Los dos guardan el estado del partido en el mismo punto y siguen a solas, cada uno solo con su mando (`ps2x::net::stepAside`).
+  Quien termina espera; al terminar los dos, ambos vuelven al estado guardado y aplican los cambios de los dos.
+- Viajan: formación, táctica y sustituciones (paquete del online original de Konami: `0x361A20` lo arma, `0x361B80` lo aplica), el
+  cursor (`PadCard`) y la configuración de botones (`0x591970`, 36 bytes por mando).
+- Al volver se llama a `0x8FC480`, lo mismo que hace el menú al cerrarse: así entran las sustituciones y el pateador o lanzador elegido.
+- **No se conserva** lo que se cambie en la pausa en Camera Type, Screen Settings y Sound Settings: es memoria del partido y lo separaría.
+- Salir del partido (Quit Match) desde la pausa lo corta para los dos: el rival ve que se perdió la conexión.
+- A los 70 s se cierra sola con botones del propio juego (`recomp/overrides/pes6_online_pause.h`); si algo no responde en 15 s más, el
+  jugador se da por terminado igual. El tiempo se cuenta en turnos. En repeticiones y escenas START sigue siendo del juego.
+- En Android hay un icono pequeño: arriba mientras está pedida; abajo, con los segundos y las que quedan, mientras dura o mientras se espera al rival. En el Mac solo queda en el registro.

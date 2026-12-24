@@ -1,4 +1,5 @@
 #include "pes6_online_match.h"
+#include "pes6_online_pause.h"
 #include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
 
@@ -32,7 +33,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-6";
+constexpr const char *kVersion = "pes6-ps2-7";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -44,6 +45,77 @@ constexpr ps2x::net::WarmStep kWarm[] = {
 };
 constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false, g_cardsApplied = false;
+const uint8_t *g_ram = nullptr;  // desde el primer cuadro del partido
+MatchPause g_pause;
+
+static_assert(sizeof(PauseNote) <= sizeof(ps2x::net::AsideNote));
+PauseNote g_note;       // a solas: los cambios de este lado, tomados en la raíz del menú
+
+MatchPause::Game look() {
+    const uint8_t *const flow = g_ram + 0xCBBDE0u;
+    uint32_t sub;
+    std::memcpy(&sub, g_ram + 0x3AE9D0u, 4);
+    MatchPause::Game g;
+    g.playing = flow[0] == 4u && (flow[1] == 1u || flow[1] == 14u);  // 14: se prepara la reanudación, como un saque de arco
+    g.dead = g_ram[0x591F24u] != 0u;
+    g.paused = g_ram[0x591DB5u] == 1u;
+    g.formation = g_ram[0x3EA4ECu] == 4u;
+    g.ready[0] = g_ram[0x8EE766u] != 0u;
+    g.ready[1] = g_ram[0x8F198Au] != 0u;
+    g.sub = sub != 0u;
+    return g;
+}
+
+void pauseRule(ps2x::net::PadInput (&pads)[2], uint64_t vblank, PS2Runtime &) {
+    uint32_t overlay = 0;
+    if (g_ram) std::memcpy(&overlay, g_ram + 0x930004u, 4);
+    const int me = ps2x::net::side(), t = ps2x::net::asideTurns();
+    if (overlay != 17u) {  // sin game.ovl no hay cancha: el próximo partido empieza con todas las pausas
+        if (t < 0) g_pause.reset();
+        ps2x::net::setNote(0u);
+        return;
+    }
+    // MatchActivity.java: bits 0-2 qué (1 pedida, 2 en pausa, 3 no me quedan, 4 listo, falta el rival), bit 3 la pedí yo, bits 4-7 las
+    // que le quedan a quien pidió, bits 8+ segundos.
+    uint32_t what = 0;
+    static bool done = false;
+    if (t >= 0) {
+        if (!done) {
+            uint16_t pad = static_cast<uint16_t>(~pads[me].buttons);
+            const uint16_t was = pad;
+            done = g_pause.alone(look(), me, t, pad);
+            if (pad != was) pads[me] = ps2x::net::PadInput{};
+            pads[me].buttons = static_cast<uint16_t>(~pad);
+            if (done) {
+                std::printf("[online] pausa: listo a los %d turnos, cambios %s\n", t, g_note.valid ? "sí" : "no");
+                ps2x::net::AsideNote out{};
+                std::memcpy(out.data(), &g_note, sizeof(g_note));
+                ps2x::net::asideDone(out);
+            }
+        }
+        what = done ? 4u : 2u;
+    } else {
+        done = false;
+        const int wasAsked = g_pause.asked();
+        uint16_t pad[2] = {static_cast<uint16_t>(~pads[0].buttons), static_cast<uint16_t>(~pads[1].buttons)};
+        if (g_pause.step(look(), pad)) {
+            g_note = {};
+            ps2x::net::stepAside();
+            std::printf("[online] pausa: abierta, quedan %d y %d, vblank %llu\n", g_pause.left(0), g_pause.left(1), static_cast<unsigned long long>(vblank));
+        }
+        for (int i = 0; i < 2; ++i) pads[i].buttons = static_cast<uint16_t>(~pad[i]);
+        if (g_pause.asked() != wasAsked)
+            std::printf("[online] pausa: pedida, mando %d, vblank %llu\n", g_pause.asked() + 1, static_cast<unsigned long long>(vblank));
+        what = g_pause.open() ? 2u : g_pause.asked() >= 0 ? 1u : g_pause.denied(me) ? 3u : 0u;
+    }
+    static uint32_t last = 0;
+    if (what != last) last = what, std::fflush(stdout);  // que el registro salga al momento
+    const int who = g_pause.asked();
+    uint32_t note = what;
+    if (who >= 0) note |= (who == me ? 8u : 0u) | static_cast<uint32_t>(g_pause.left(who)) << 4;
+    if (what == 2u || what == 4u) note |= static_cast<uint32_t>(MatchPause::seconds(t < 0 ? 0 : t)) << 8;
+    ps2x::net::setNote(note);
+}
 
 std::string hex(const PadCard &c) {
     const auto *b = reinterpret_cast<const uint8_t *>(&c);
@@ -158,6 +230,7 @@ void prepareMatch() {
     g_isMatch = true;
     ps2x::net::setCard(fromHex(std::getenv("PES6_ONLINE_CARD")));
     ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
+    ps2x::net::onPads(pauseRule);
     ps2x::net::onEnd([](ps2x::net::End e) { finish(e == ps2x::net::End::Apart ? "separado" : "perdido"); });
 }
 
@@ -213,8 +286,28 @@ bool orderPages(uint8_t *rdram, uint32_t gp, PS2Runtime &runtime) {
     return false;
 }
 
+PauseNote *pauseToKeep() {
+    if (!g_isMatch || !g_ram || ps2x::net::asideTurns() < 0) return nullptr;
+    const MatchPause::Game g = look();
+    return g.paused && !g.formation && !g.sub ? &g_note : nullptr;
+}
+
+bool pauseBack(PauseNote (&both)[2]) {
+    ps2x::net::AsideNote in[2];
+    if (!g_isMatch || !ps2x::net::asideBack(in)) return false;
+    g_pause.back();
+    for (int i = 0; i < 2; ++i) {
+        std::memcpy(&both[i], in[i].data(), sizeof(both[i]));
+        both[i].valid = both[i].valid == 1u;
+        both[i].card = both[i].card.checked();
+    }
+    std::printf("[online] pausa: de vuelta, cambios del local %d, del visitante %d\n", both[0].valid, both[1].valid);
+    return true;
+}
+
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime) {
     if (!g_isMatch) return;
+    g_ram = rdram;
     if (g_cardsApplied) lockSides(rdram);  // antes, el arranque guionado elige los lados
     static ReplayLimit limit;
     uint32_t module;

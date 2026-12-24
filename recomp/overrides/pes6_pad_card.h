@@ -44,6 +44,26 @@ struct PadCard {
 };
 static_assert(sizeof(PadCard) == PadCard::kSize);
 
+// Button Configuration de un mando: opciones (tipo de pase largo, vaselina…) y qué hace cada botón, 16 acciones de 8 a 19.
+struct PadButtons {
+    static constexpr uint32_t kRecords = 0x591970u, kSize = 0x24u;
+    uint8_t raw[kSize] = {};
+
+    static PadButtons read(const uint8_t *rdram, int pad) {
+        PadButtons b;
+        std::memcpy(b.raw, rdram + kRecords + kSize * static_cast<uint32_t>(pad), kSize);
+        return b;
+    }
+    bool valid() const {  // llega del rival
+        for (uint32_t i = 0; i < kSize; ++i)
+            if (i >= 15u && i < 31u ? raw[i] < 8u || raw[i] > 19u : raw[i] > 7u) return false;
+        return true;
+    }
+    void write(uint8_t *rdram, int pad) const {
+        if (valid()) std::memcpy(rdram + kRecords + kSize * static_cast<uint32_t>(pad), raw, kSize);
+    }
+};
+
 // "Player Settings" también se abre desde la pausa. En línea cada uno puede cambiar ahí su cursor, pero no el lado (+1: -1 local,
 // 1 visitante, 10 sin mando): se repone en cada cuadro, así que al confirmar siempre es el de quien retó y su rival.
 inline void lockSides(uint8_t *rdram) {
