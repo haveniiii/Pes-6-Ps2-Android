@@ -11,4 +11,6 @@ void install(PS2Runtime &runtime);
 // Una vez por cuadro del juego: si cambió el aspecto de la pantalla, el juego rearma su proyección.
 void tick(uint8_t *rdram, uint32_t scene);
 
+void keep(bool back);  // como camera::keep
+
 }  // namespace pes6::wide

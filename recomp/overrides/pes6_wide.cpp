@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <tuple>
 #include <vector>
 
 extern std::atomic<bool> g_ps2xTouchUi;  // host_sdl3.cpp: hay botones táctiles en pantalla
@@ -45,6 +46,7 @@ float rdf(const uint8_t *ram, uint32_t a) { float v; std::memcpy(&v, ram + (a & 
 // ---- 3D
 
 PS2Runtime::RecompiledFunction g_origProj = nullptr;
+uint32_t g_projBack = 0;  // $ra con que se entró a kProj; la usa un solo hilo del juego
 
 // Fila r de una matriz del juego: aporta m[r][0] a x' y m[r][3] a w'. Comprime x alrededor de cx.
 void squeeze(uint8_t *ram, uint32_t at, float cx, float k) {
@@ -74,15 +76,14 @@ void sendView(uint8_t *rdram, PS2Runtime *runtime) {
 void projHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     // El planificador puede cortarla a la mitad: vuelve a entrar por un punto intermedio, con otro $ra, y solo al salir por
     // el $ra de la entrada están las matrices listas. Sin eso ese cuadro salía sin abrir, y en la pausa el fondo tiritaba.
-    static uint32_t back = 0;  // la usa un solo hilo del juego
     if (ctx->pc == kProj) {
-        back = getRegU32(ctx, 31);
+        g_projBack = getRegU32(ctx, 31);
         camera::beforeProjection(rdram);
     }
     g_origProj(rdram, ctx, runtime);
     const bool net = ps2x::net::active();
     const float k = net ? 1.0f / (kNetAspect * 0.75f) : g_k;
-    if (ctx->pc != back || k == 1.0f) return;
+    if (ctx->pc != g_projBack || k == 1.0f) return;
     if (net) sendView(rdram, runtime);
     const float c = centre(rdram, 0x3FB1B0u), c0 = centre(rdram, 0x3FB1F0u);
     squeeze(rdram, 0x3FB1B0u, c, k);    // vista -> pantalla
@@ -546,7 +547,8 @@ void placeHud(uint8_t *ram, const Object &o, uint32_t to, bool frames) {
         } else {  // cursor y flechas: van sobre el 3D, solo se angostan
             float to = c, dy = 0.0f;
             if (ps2x::net::active()) {  // siguen al 3D, que se escala al dibujar
-                to = std::clamp(g_view.cx + (c - g_view.cx) * g_view.sx, 8.0f, 504.0f);
+                const float side = std::clamp(w * 0.5f * g_k + 2.0f, 8.0f, 250.0f);  // el nombre entero, aunque el futbolista esté en el borde
+                to = std::clamp(g_view.cx + (c - g_view.cx) * g_view.sx, side, 512.0f - side);
                 dy = std::clamp(g_view.cy + (s.b.y1 - g_view.cy) * g_view.sy, 48.0f, 470.0f) - s.b.y1;
             }
             eachVertex(ram, s, [&](uint32_t a, float x, float y) {
@@ -708,6 +710,15 @@ void install(PS2Runtime &runtime) {
     g_origSend = runtime.lookupFunction(kSend);
     runtime.registerFunction(kSend, sendHook);
     hookDraws(runtime, std::make_index_sequence<kDrawCount>{});
+}
+
+void keep(bool back) {
+    const auto all = [] { return std::tie(g_projBack, g_objects, g_cursor, g_plates, g_panels, g_lastKey, g_beat, g_texts); };
+    static std::tuple<uint32_t, std::vector<Object>, uint32_t, std::vector<Vtx>, std::vector<Placed>, float, uint32_t, uint32_t> kept;
+    if (back) {
+        std::printf("[ancha] pausa: objetos %zu -> %zu, placas %zu -> %zu\n", g_objects.size(), std::get<1>(kept).size(), g_plates.size(), std::get<3>(kept).size());
+        all() = kept;
+    } else kept = all();
 }
 
 void tick(uint8_t *rdram, uint32_t scene) {

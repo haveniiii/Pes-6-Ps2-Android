@@ -30,6 +30,12 @@ int main() {
     P::Game g;
     g.playing = true;
     const auto step = [&](uint16_t a, uint16_t b) { uint16_t pad[2] = {a, b}; const bool r = p.step(g, pad); assert(!g.playing || !((pad[0] | pad[1]) & P::kStart)); return r; };
+    g.playing = false;
+    step(0, P::kStart), step(0, 0);  // salta la presentación y se pasa por un toque
+    g.playing = true;
+    step(0, P::kStart);
+    assert(p.asked() == -1);
+    for (int i = 0; i < 120; ++i) step(0, 0);
     assert(!step(0, P::kStart));  // con el balón en juego solo queda pedida
     for (int i = 0; i < 300; ++i) assert(!step(0, 0));
     assert(p.asked() == 1 && !p.open() && p.left(1) == 3);

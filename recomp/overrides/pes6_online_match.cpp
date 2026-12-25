@@ -1,7 +1,9 @@
 #include "pes6_online_match.h"
+#include "pes6_camera.h"
 #include "pes6_online_pause.h"
 #include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
+#include "pes6_wide.h"
 
 #include <atomic>
 #include <chrono>
@@ -33,7 +35,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-7";
+constexpr const char *kVersion = "pes6-ps2-8";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -45,6 +47,7 @@ constexpr ps2x::net::WarmStep kWarm[] = {
 };
 constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false, g_cardsApplied = false;
+PadCard g_cards[2];  // con lo que entró cada uno
 const uint8_t *g_ram = nullptr;  // desde el primer cuadro del partido
 MatchPause g_pause;
 
@@ -204,14 +207,16 @@ std::string version() {
     return std::string(kVersion) + "-" + std::to_string(ec ? 0u : size);
 }
 
-bool start(const lobby::Match &m, const lobby::Link &link, const uint8_t *rdram) {
+bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram) {
+    PadCard card = PadCard::read(rdram, 0);
+    card.setName(name);
     std::remove(file("partido.txt").c_str());
     g_ps2xPaused = true;  // en Android la quita volver al frente; en el Mac, el fin del proceso
     const bool ok = launch({"PS2X_NET=" + std::to_string(m.side) + ":" + std::to_string(link.localPort) + ":" + m.peer, "PS2X_NET_ALT=" + m.local,
                             "PS2X_NET_RELAY=" + link.server, "PS2X_NET_KEEP=" + link.hello, "PS2X_NET_SESSION=" + std::to_string(m.session),
                             "PS2X_NET_DELAY=" + std::to_string(m.delay), "PS2X_CYCLE_TIMED=1", "PS2X_IOP_THREAD=0", "PES6_SKIP=0", "PES6_MOVIES=0",
                             "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name,
-                            "PES6_ONLINE_CARD=" + hex(PadCard::read(rdram, 0))});
+                            "PES6_ONLINE_CARD=" + hex(card)});
     if (!ok) g_ps2xPaused = false;
     return ok;
 }
@@ -231,6 +236,7 @@ void prepareMatch() {
     ps2x::net::setCard(fromHex(std::getenv("PES6_ONLINE_CARD")));
     ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
     ps2x::net::onPads(pauseRule);
+    ps2x::net::onAside([](bool back) { camera::keep(back), wide::keep(back); });
     ps2x::net::onEnd([](ps2x::net::End e) { finish(e == ps2x::net::End::Apart ? "separado" : "perdido"); });
 }
 
@@ -248,6 +254,7 @@ bool applyCards(uint8_t *rdram) {
         std::memcpy(&c, cards[pad].data(), PadCard::kSize);
         c = c.checked();
         c.write(rdram, pad);
+        g_cards[pad] = c;
         std::printf("[online] mando %d: cursor %u, nombre %u, arquero %u\n", pad + 1, c.speed, c.display, c.keeper);
     }
     return true;
@@ -308,7 +315,7 @@ bool pauseBack(PauseNote (&both)[2]) {
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime) {
     if (!g_isMatch) return;
     g_ram = rdram;
-    if (g_cardsApplied) lockSides(rdram);  // antes, el arranque guionado elige los lados
+    if (g_cardsApplied) lockSides(rdram, g_cards);  // antes, el arranque guionado elige los lados
     static ReplayLimit limit;
     uint32_t module;
     std::memcpy(&module, rdram + 0x8F6004u, 4);

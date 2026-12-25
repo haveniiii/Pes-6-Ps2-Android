@@ -169,7 +169,7 @@ bool look(lobby::View &v) {
     g_match.session = v.match.session;
     g_match.rival = v.match.name;
     g_net.c.reset();  // el partido usa el mismo puerto
-    if (start(v.match, g_match.link, g_ram)) g_match.open = true;
+    if (start(v.match, g_match.link, g_ui->name(), g_ram)) g_match.open = true;
     else { g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token); g_ui->notice("No se pudo abrir el partido."); }
     return true;
 }

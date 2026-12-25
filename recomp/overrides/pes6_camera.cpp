@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <tuple>
 
 extern std::atomic<int> g_ps2xCam;  // host_sdl3.cpp: 0 Normal, 1 Lejana, 2 Muy lejana (editor de controles, PS2X_CAM)
 
@@ -41,6 +43,7 @@ PS2Runtime::RecompiledFunction g_menuCam, g_apply, g_stadium, g_group, g_part;
 int g_seen = 0;
 float g_blend = 0.0f;
 bool g_inStadium = false, g_nearSide = false, g_pending = false;
+float g_last[7] = {};  // la última vista que llegó
 
 struct V3 { float x, y, z; };
 V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
@@ -97,14 +100,13 @@ void menuCamHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 // Solo anota que llegó una cámara nueva; se mueve en beforeProjection, que corre aunque el planificador corte esta función.
 void applyHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     if (ctx->pc == kApply) {
-        static float last[7] = {};
         float view[7] = {};
         const uint32_t work = rd<uint32_t>(rdram, kCurrent);
         std::memcpy(view, rdram + ((work + 0x20u) & kRamMask), 12);
         std::memcpy(view + 3, rdram + ((work + 0x30u) & kRamMask), 12);
         view[6] = rd<float>(rdram, work + 8u);
-        const bool frozen = std::memcmp(view, last, sizeof(view)) == 0;  // en pausa la cámara del menú no corre: se queda
-        std::memcpy(last, view, sizeof(view));
+        const bool frozen = std::memcmp(view, g_last, sizeof(view)) == 0;  // en pausa la cámara del menú no corre: se queda
+        std::memcpy(g_last, view, sizeof(view));
         const bool menu = g_seen > 0;
         if (g_seen) --g_seen;
         if (level() == 0 || (!menu && !frozen)) g_blend = 0.0f;  // corte a otra cámara
@@ -154,6 +156,18 @@ void install(PS2Runtime &runtime) {
 }
 
 float zoom() { return g_zoom; }
+
+void keep(bool back) {
+    const auto all = [] { return std::tie(g_zoom, g_seen, g_blend, g_inStadium, g_nearSide, g_pending); };
+    static std::tuple<float, int, float, bool, bool, bool> kept;
+    static float view[7];
+    if (back) {
+        std::printf("[camara] pausa: mezcla %.2f -> %.2f, menu %d -> %d, pendiente %d -> %d, vista igual %d\n", g_blend, std::get<2>(kept), g_seen, std::get<1>(kept),
+                    g_pending, std::get<5>(kept), std::memcmp(view, g_last, sizeof(view)) == 0);
+        all() = kept;
+    } else kept = all();
+    std::memcpy(back ? g_last : view, back ? view : g_last, sizeof(view));
+}
 
 void beforeProjection(uint8_t *rdram) {
     if (g_blend == 0.0f) g_zoom = 1.0f;

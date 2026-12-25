@@ -15,7 +15,7 @@ std::string file(const char *name);  // archivo propio del online
 std::string version();               // solo juegan entre sí los equipos con el mismo programa y el mismo disco
 
 // En el juego normal: abre el partido y deja este proceso en pausa hasta que termine.
-bool start(const lobby::Match &m, const lobby::Link &link, const uint8_t *rdram);  // rdram: de ahí salen los ajustes del mando 1
+bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram);  // rdram: de ahí salen los ajustes del mando 1
 std::string outcome(const std::string &rival);  // qué contar a la vuelta; vacío si terminó bien
 
 // En el proceso del partido.

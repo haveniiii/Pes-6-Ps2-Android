@@ -12,4 +12,6 @@ void install(PS2Runtime &runtime);
 void beforeProjection(uint8_t *rdram);
 float zoom();  // en red: cuánto acercar la imagen para que la cámara común se vea como la elegida aquí
 
+void keep(bool back);  // pausa online: guarda las variables de aquí, o las repone cuando el partido vuelve a ese punto
+
 }  // namespace pes6::camera

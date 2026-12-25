@@ -180,8 +180,9 @@ Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El text
 
 ## Lados y ajustes de jugador
 
-- Quien reta es siempre local (mando 1) y el otro visitante. La pantalla "Player Settings" la pasa el arranque guionado; desde la pausa se puede abrir para cambiar velocidad, nombre o número y cursor del arquero, pero el lado se repone en cada cuadro (`lockSides`).
-- Velocidad del cursor, nombre o número y cursor del arquero salen del registro del mando 1 de cada jugador (`0x3AA200`), que el juego llena desde el archivo de opciones al abrir. Viajan en cada paquete (`Card`), y tras el primer turno los dos equipos escriben los dos registros y llaman a `0x24D1B0`.
+- Quien reta es siempre local (mando 1) y el otro visitante. La pantalla "Player Settings" la pasa el arranque guionado; desde la pausa se puede abrir para cambiar velocidad y cursor del arquero, pero el lado se repone en cada cuadro (`lockSides`).
+- Sobre el futbolista va siempre el nombre de usuario (el de las salas), nunca el número ni el nombre del futbolista; no se puede cambiar en línea. La velocidad es de cada uno y no afecta al rival.
+- Velocidad del cursor y cursor del arquero salen del registro del mando 1 de cada jugador (`0x3AA200`), que el juego llena desde el archivo de opciones al abrir. Viajan en cada paquete (`Card`), y tras el primer turno los dos equipos escriben los dos registros y llaman a `0x24D1B0`.
 - La configuración de botones guardada no viaja: el partido empieza con la normal y se puede cambiar en la pausa.
 
 ## Pausa online
@@ -197,4 +198,8 @@ Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El text
 - Salir del partido (Quit Match) desde la pausa lo corta para los dos: el rival ve que se perdió la conexión.
 - A los 70 s se cierra sola con botones del propio juego (`recomp/overrides/pes6_online_pause.h`); si algo no responde en 15 s más, el
   jugador se da por terminado igual. El tiempo se cuenta en turnos. En repeticiones y escenas START sigue siendo del juego.
+- **Sin causa encontrada:** el 2026-12-24 un partido Mac-teléfono se separó una vez al volver de una pausa. No se repitió en unas 105 pausas sin
+  la corrección (59 contra el teléfono). Desde entonces se reponen también las variables de cámara y pantalla ancha (`onAside`), y si vuelve a
+  pasar el registro trae `[net] pausa guardada` y los últimos 128 turnos (`[paso]`): el primero distinto entre los dos equipos es el punto.
+- START no pide pausa en los 90 cuadros siguientes a una escena: ahí era para saltarla.
 - En Android hay un icono pequeño: arriba mientras está pedida; abajo, con los segundos y las que quedan, mientras dura o mientras se espera al rival. En el Mac solo queda en el registro.

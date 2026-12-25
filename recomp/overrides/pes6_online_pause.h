@@ -10,6 +10,7 @@ public:
     enum : uint16_t { kStart = 0x0008, kLeft = 0x0080, kTriangle = 0x1000, kCross = 0x4000 };
     static constexpr int kLimit = 70 * 60;  // turnos
     static constexpr int kGiveUp = 15 * 60;  // si al cerrar a la fuerza algo no responde
+    static constexpr uint32_t kSettle = 90;  // recién terminada una escena, START era para saltarla
     static constexpr int kGrace = 45;  // al abrir: un botón que venía de la jugada no cuenta en el menú
     static constexpr int kEach = 3;
 
@@ -27,11 +28,12 @@ public:
     // Partido normal, un turno: START no llega al juego, solo pide. true = la pausa toma efecto ahora.
     bool step(const Game &g, uint16_t (&pad)[2]) {
         ++m_now;
+        if (!g.playing) m_scene = m_now;
         const uint16_t raw[2] = {pad[0], pad[1]};
         bool opens = false;
         if (g.playing) {  // en la repetición o la escena START es del juego
             for (int i = 0; i < 2; ++i) {
-                if ((raw[i] & kStart) && !(m_last[i] & kStart) && m_who < 0) {
+                if ((raw[i] & kStart) && !(m_last[i] & kStart) && m_who < 0 && m_now - m_scene > kSettle) {
                     if (m_left[i] > 0) m_who = i;
                     else m_denied[i] = m_now;
                 }
@@ -87,7 +89,7 @@ private:
     int m_who = -1, m_left[2] = {kEach, kEach}, m_where = 0, m_step = 0, m_opened = 0;
     bool m_open = false, m_seen = false;
     uint16_t m_last[2] = {};
-    uint32_t m_now = 0, m_denied[2] = {};
+    uint32_t m_now = 0, m_scene = 0, m_denied[2] = {};
 };
 
 }  // namespace pes6::online

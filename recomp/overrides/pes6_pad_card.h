@@ -1,15 +1,18 @@
 // Lo que cada jugador lleva al partido online de "Player Settings": velocidad y nombre del cursor, y el cursor del arquero.
 // Registros de los mandos: 0x3AA200, 8 de 0x34 bytes: +2 velocidad (0 fijo..10 auto), +3 muestra (0 número, 1 nombre del usuario, 2 nombre del futbolista), +4 nombre, +0x32 arquero.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace pes6 {
 
 struct PadCard {
     static constexpr uint32_t kRecords = 0x3AA200u, kStride = 0x34u;
     static constexpr size_t kSize = 24u, kName = 16u;
-    uint8_t speed = 6, display = 0, keeper = 0, name[kName] = {'A'}, unused[5] = {};
+    static constexpr uint8_t kUserName = 1;  // en línea, sobre el futbolista va siempre el nombre de quien lo maneja
+    uint8_t speed = 6, display = kUserName, keeper = 0, name[kName] = {'A'}, unused[5] = {};
 
     static PadCard read(const uint8_t *rdram, int pad) {
         const uint8_t *const r = rdram + kRecords + kStride * static_cast<uint32_t>(pad);
@@ -24,7 +27,7 @@ struct PadCard {
         PadCard c = *this;
         const PadCard normal;
         if (c.speed > 10) c.speed = normal.speed;
-        if (c.display > 2) c.display = normal.display;
+        c.display = kUserName;
         if (c.keeper > 1) c.keeper = normal.keeper;
         size_t n = 0;
         while (n < kName - 1 && c.name[n] >= 0x20 && c.name[n] < 0x7F) ++n;
@@ -32,6 +35,11 @@ struct PadCard {
         if (n == 0) std::memcpy(c.name, normal.name, kName);
         std::memset(c.unused, 0, sizeof(c.unused));
         return c;
+    }
+
+    void setName(const std::string &s) {
+        std::memset(name, 0, kName);
+        std::memcpy(name, s.data(), std::min(s.size(), kName - 1));
     }
 
     void write(uint8_t *rdram, int pad) const {
@@ -64,9 +72,14 @@ struct PadButtons {
     }
 };
 
-// "Player Settings" también se abre desde la pausa. En línea cada uno puede cambiar ahí su cursor, pero no el lado (+1: -1 local,
-// 1 visitante, 10 sin mando): se repone en cada cuadro, así que al confirmar siempre es el de quien retó y su rival.
-inline void lockSides(uint8_t *rdram) {
+// "Player Settings" también se abre desde la pausa. En línea cada uno puede cambiar ahí la velocidad de su cursor y el del arquero,
+// pero no el lado (+1: -1 local, 1 visitante, 10 sin mando) ni lo que dice el cursor: se reponen en cada cuadro.
+inline void lockSides(uint8_t *rdram, const PadCard (&cards)[2]) {
+    for (uint32_t pad = 0; pad < 2u; ++pad) {
+        uint8_t *const r = rdram + PadCard::kRecords + PadCard::kStride * pad;
+        r[3] = PadCard::kUserName;
+        std::memcpy(r + 4, cards[pad].name, PadCard::kName);
+    }
     for (uint32_t pad = 0; pad < 8u; ++pad)
         rdram[PadCard::kRecords + PadCard::kStride * pad + 1u] = pad == 0u ? 0xFFu : pad == 1u ? 1u : 10u;
 }

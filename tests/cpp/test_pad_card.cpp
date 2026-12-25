@@ -12,10 +12,16 @@ int main() {
     std::vector<uint8_t> ram(0x2000000);
 
     PadCard c;
-    c.speed = 10, c.display = 2, c.keeper = 1;
-    std::memcpy(c.name, "VICHO", 6);
+    c.speed = 10, c.keeper = 1;
+    c.setName("VICHO");
     c.write(ram.data(), 1);
     CHECK(PadCard::read(ram.data(), 1) == c && ram[0x3AA234 + 2] == 10 && ram[0x3AA234 + 0x32] == 1);
+
+    ram[0x3AA237] = 0;  // número en su archivo de opciones: en línea igual sale el nombre de usuario
+    CHECK(PadCard::read(ram.data(), 1).display == PadCard::kUserName);
+    PadCard longName;
+    longName.setName(std::string(40, 'Z'));
+    CHECK(longName.checked().name[PadCard::kName - 2] == 'Z' && longName.name[PadCard::kName - 1] == 0);
 
     PadCard bad;  // de la red puede llegar cualquier cosa
     std::memset(&bad, 0xFF, sizeof(bad));
@@ -25,7 +31,9 @@ int main() {
 
     // Alguien se pasó de lado y conectó un tercer mando: vuelve todo a su sitio sin tocar lo demás.
     ram[0x3AA201] = 1, ram[0x3AA235] = 0, ram[0x3AA269] = 1;
-    lockSides(ram.data());
+    const PadCard cards[2] = {PadCard{}, c};
+    ram[0x3AA237] = 2, ram[0x3AA238] = 'X';  // y desde la pausa eligió el nombre del futbolista y otro nombre
+    lockSides(ram.data(), cards);
     CHECK(ram[0x3AA201] == 0xFF && ram[0x3AA235] == 1 && ram[0x3AA269] == 10 && ram[0x3AA36D] == 10);
     CHECK(PadCard::read(ram.data(), 1) == c);
 
