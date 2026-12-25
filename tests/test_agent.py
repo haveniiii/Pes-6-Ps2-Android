@@ -1,0 +1,57 @@
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import pes6_agent as a  # noqa: E402
+
+BASE = {1: (-50, 0), 12: (50, 0), 9: (40, 0), 10: (30, 10), 13: (0, 0)}
+
+
+def memory(pos, ball, carrier, team=0, me=9, flip=1):
+    """Partido inventado: posiciones en metros vistas por el equipo del mando, que ataca hacia +x."""
+    ram = {base: bytearray(n) for base, n in a.ZONES}
+
+    def put(at, data):
+        base = next(b for b, n in a.ZONES if b <= at < b + n)
+        ram[base][at - base:at - base + len(data)] = data
+
+    put(0xCBBDE0, b"\x04\x01")
+    for i in range(8):
+        put(0x592800 + i * 0x28, b"\xff")
+    put(0x592800, bytes([0, team]))
+    put(0x592810, bytes([me]))
+    for i in range(1, 23):
+        x, z = pos.get(i, (0, 33))
+        put(0x58E5B0 + i * 0x240 + 0xE0, struct.pack("<3f", flip * x * a.METER, 0, flip * z * a.METER))
+    put(0x5A0BA0, struct.pack("<3f", flip * ball[0] * a.METER, -28, flip * ball[1] * a.METER))
+    put(0x591E4C, bytes([carrier]))
+    put(0x591E67 + (carrier <= 11), b"\x01")
+    return b"".join(bytes(ram[b]) for b, _ in a.ZONES)
+
+
+def test_both_directions_look_the_same():
+    s = [a.scene(memory(BASE, (40, 0), 9, flip=f)) for f in (1, -1)]
+    assert s[0]["pos"] == s[1]["pos"] == (40, 0) and s[0]["have"] and s[0]["ours"]
+    assert a.steer((0, 0), (10, 0), s[0]["side"]) == a.RIGHT and a.steer((0, 0), (10, 0), s[1]["side"]) == a.LEFT
+    assert a.steer((0, 0), (0, 10), 1) == a.DOWN and a.steer((0, 0), (0, 0), 1) == 0
+
+
+def test_shoots_when_clear_and_close():
+    o = a.options(a.scene(memory(BASE, (40, 0), 9)))
+    assert a.rules(None, o) == "shoot" and "very close" in o["shoot"][0] and o["shoot"][2][2] == a.SQU
+
+
+def test_second_team_defends():
+    s = a.scene(memory({1: (50, 0), 12: (-50, 0), 20: (-20, 0), 9: (-22, 0)}, (-22, 0), 9, team=1, me=20))
+    assert not s["have"] and not s["ours"] and set(a.options(s)) == {"tackle", "contain", "double_team"}
+
+
+def test_no_play_outside_the_match():
+    m = bytearray(memory(BASE, (0, 0), 9))
+    m[-16:-14] = b"\x04\x0c"
+    assert a.scene(bytes(m)) is None
+
+
+def test_blocked_lane():
+    assert a.lane((0, 0), (10, 0), [(5, 1)]) == 1 and a.lane((0, 0), (10, 0), [(20, 0)]) == 10
