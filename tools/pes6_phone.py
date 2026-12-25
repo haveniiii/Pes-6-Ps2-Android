@@ -1,6 +1,7 @@
 """pes6_phone.py <carpeta>: el PES6 abierto en el teléfono visto como una ejecución local, para usar con él pes6_menu y pes6_league.
 
-El juego necesita en env.txt lo que imprime `pes6_phone.py --env`. Copia live.bin sin parar, manda los cambios de <carpeta>/pad, atiende
+El juego necesita en env.txt lo que imprime `pes6_phone.py --env`. Antes de abrirlo hay que crear live.bin desde
+adb con permiso 666: si lo crea el juego, adb no puede leerlo. Copia live.bin sin parar, manda los cambios de <carpeta>/pad, atiende
 2d.req y shot.req y deja los °C de la batería en temperatura.txt. Suelta el mando y termina si se corta el cable."""
 import json
 import os
