@@ -10,6 +10,7 @@ import math
 import mmap
 import os
 import random
+import ssl
 import struct
 import sys
 import threading
@@ -161,6 +162,7 @@ class Jev:
         if not self.key:
             sys.exit(f"falta la clave de Jev en {KEY}")
         self.model, self.host, self.http = model, host, None
+        self.tls = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)  # el Python de python.org viene sin certificados
         self.tokens, self.times, self.errors, self.wait = 0, [], 0, 0.0
 
     def __call__(self, s, opts):
@@ -170,12 +172,12 @@ class Jev:
             "play": {"type": "choice", "instructions": self.ASK, "criteria": {n: opts[n][0] for n in names}}}})
         began = time.time()
         try:
-            self.http = self.http or http.client.HTTPSConnection(self.host, timeout=2)
+            self.http = self.http or http.client.HTTPSConnection(self.host, timeout=2, context=self.tls)
             self.http.request("POST", "/v1/systemone", body, {"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
             r = self.http.getresponse()
             data = r.read()
             if r.status in (401, 403):
-                print("jev: no aceptó la clave (%d)" % r.status, file=sys.stderr)
+                print("jev: rechazado (%d)" % r.status, data[:120].decode(errors="replace").replace(self.key, "<clave>"), file=sys.stderr)
                 self.errors += 1
                 self.wait = 5.0
             elif r.status != 200:
