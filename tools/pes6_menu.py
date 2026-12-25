@@ -111,7 +111,7 @@ def questions(items, notes):
     if notes:
         out["notice"] = yes_no("Is there a notice in `screen.messages` waiting to be accepted?", "It explains or warns about something and offers no alternatives", "It is a description next to a menu that is still active")
     if items:
-        out["item"] = {"type": "choice", "instructions": "Which item leads towards `goal`?", "criteria": {i: None for i in items}}
+        out["item"] = {"type": "choice", "instructions": "Which item leads towards `goal`?", "criteria": dict(items) if isinstance(items, dict) else {i: None for i in items}}
         out["fits"] = yes_no("Does any item in `screen.items` lead towards `goal`?", "One of them opens or confirms something `goal` needs", "All of them are unrelated to `goal`")
     return out
 
@@ -130,12 +130,35 @@ def decide(got, tried, main=False):
         order.append(("key", TRI))
     if items and (main or p("fits") > .3):
         order += items[:3]
+    elif items:  # nada de aquí sirve: por donde vine
+        order.append(("key", TRI))
     order += [("key", CRO), ("key", START), ("key", TRI), ("key", DOWN), ("key", RIGHT)]
     return next((o for o in order if o not in tried), None)
 
 
 DIRECT = {"Random": SQU, "All Clear": CIR}  # opciones con botón propio, sin cursor
 NAMES = {CRO: "confirm", START: "START", TRI: "back", DOWN: "down", RIGHT: "right"}
+
+
+def icons(menu, s):
+    """Fila de dibujos: solo se lee el nombre del que tiene el cursor. La recorre y devuelve {nombre: ayuda}."""
+    found = {}
+    for _ in range(12):
+        name = list(s.options)[-1] if s.options else s.help
+        if name in found:
+            break
+        found[name] = s.help
+        menu.tap(RIGHT)
+        s = menu.look()
+    return found
+
+
+def pick_icon(menu, name):
+    for _ in range(12):
+        s = menu.look()
+        if name in s.options:
+            return menu.tap(CRO)
+        menu.tap(RIGHT)
 
 
 def pick_main(menu, item):
@@ -148,15 +171,57 @@ def pick_main(menu, item):
     menu.tap(CRO)
 
 
+def slot(s):
+    """La casilla marcada en Save Data: (número, vacía). None si no es esa pantalla o aún está leyendo la tarjeta."""
+    if "Save Data" not in s.options or "Saves remaining" not in s.options:
+        return None
+    number = next((o for o in s.options if re.fullmatch(r"No\.\d+", o)), None)
+    return number and (number, "( - KB)" in s.options and not any(o.startswith("Data saved in") for o in s.options))
+
+
+def save(menu):
+    """Guarda en la primera casilla vacía y nunca sobre otra partida: esto no lo decide Jev."""
+    for n in range(36):
+        for _ in range(20):
+            s = menu.look()
+            if slot(s):
+                break
+            time.sleep(.5)
+        else:
+            return False
+        if slot(s)[1]:
+            menu.tap(CRO)
+            for _ in range(20):
+                time.sleep(.5)
+                if "Save Data" not in menu.look().options:
+                    print("   guardado en", slot(s)[0], flush=True)
+                    return True
+            return False
+        menu.tap(DOWN if (n + 1) % 9 else RIGHT)
+    return False
+
+
 def reach(menu, jev, goal, steps):
+    known = {}  # título -> dibujos de esa fila
     past, steps_at = [], {}  # pantalla -> pasos ya dados en ella: volver a la misma es señal de que no servían
     for n in range(steps):
         s = menu.look()
+        if "Save Data" in s.options:
+            return save(menu)
         tried = steps_at.setdefault((s.title, tuple(s.options), tuple(s.notes)), set())
         main = bool(s.help) and not s.options and not s.title
         items = list(MAIN) if main else list(s.options)[:60] if s.marked else [o for o in s.options if o in DIRECT]
+        row = bool(s.title and s.help and not s.marked and not s.notes and len(s.options) <= 3 and not set(s.options) & set(DIRECT))
+        if row:
+            if s.title not in known:
+                known[s.title] = icons(menu, s)
+                s = menu.look()
+            row = len(known[s.title]) > 1
+        if row:
+            items = known[s.title]
+            tried = steps_at.setdefault((s.title, "fila"), set())
         state = {"program": "menus of the football game Pro Evolution Soccer 6", "goal": goal,
-                 "screen": {"title": "Main menu" if main else s.title, "highlighted": s.marked, "items": items or list(s.options)[:60], "help_line": s.help, "messages": s.notes}}
+                 "screen": {"title": "Main menu" if main else s.title, "highlighted": s.marked, "items": dict(items) if row else items or list(s.options)[:60], "help_line": s.help, "messages": s.notes}}
         state["screen"] = {k: v for k, v in state["screen"].items() if v}
         if past:
             state["previous_steps"] = past[-6:]
@@ -173,6 +238,9 @@ def reach(menu, jev, goal, steps):
         if step[0] == "key":
             menu.tap(step[1])
             what = f"pressed {NAMES[step[1]]} on '{s.title or 'main menu'}'"
+        elif row:
+            pick_icon(menu, step[1])
+            what = f"opened '{step[1]}' on '{s.title}'"
         elif main:
             pick_main(menu, step[1])
             what = f"opened {step[1]}"

@@ -64,7 +64,8 @@ def test_context_is_words_only():
     m = memory(BASE, (40, 0), 9)
     at = sum(n for b, n in a.ZONES if b < a.MATCH)
     m = bytearray(m)
-    m[at + 0x591EF8 - a.MATCH:at + 0x591EFA - a.MATCH] = b"\x01\x02"
+    goals = sum(n for b, n in a.ZONES[:[b for b, _ in a.ZONES].index(a.STATS)]) + 8
+    m[goals], m[goals + 0x2F4] = 1, 2
     m[at + 0x591DCD - a.MATCH] = 1
     s = a.scene(bytes(m))
     c = a.situation(s, ["pass_a: lost the ball"])

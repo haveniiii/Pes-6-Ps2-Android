@@ -18,8 +18,8 @@ import threading
 import time
 from pathlib import Path
 
-PLAYERS, MATCH, CURSORS, SQUADS, BALL, FLOW = 0x58E5B0, 0x591D00, 0x592800, 0x592980, 0x5A0B90, 0xCBBDE0
-ZONES = ((PLAYERS, 0x240 * 23), (MATCH, 0x300), (CURSORS, 0x140), (SQUADS, 0x348 * 64), (BALL, 0xA0), (FLOW, 0x10))
+PLAYERS, MATCH, CURSORS, SQUADS, BALL, STATS, FLOW = 0x58E5B0, 0x591D00, 0x592800, 0x592980, 0x5A0B90, 0xCBD8E0, 0xCBBDE0
+ZONES = ((PLAYERS, 0x240 * 23), (MATCH, 0x300), (CURSORS, 0x140), (SQUADS, 0x348 * 64), (BALL, 0xA0), (STATS, 0x2F4 * 2), (FLOW, 0x10))
 MAP = ",".join("%x:%x" % z for z in ZONES)
 KEY = Path.home() / ".config" / "pes6" / "jev.key"
 UP, RIGHT, DOWN, LEFT = 0x10, 0x20, 0x40, 0x80
@@ -64,7 +64,7 @@ def playing(mem):
 
 
 def paused(mem):
-    return at(mem, 0x591DB5)[0] == 1
+    return at(mem, 0x591DB5)[0] == 1 and at(mem, FLOW, 2) == b"\x04\x01"  # en las repeticiones y el entretiempo también vale 1
 
 
 def motion(mem, speed, way):
@@ -95,7 +95,7 @@ def scene(mem, pad=0):
     ours = range(keeper, keeper + 11)
     mine = PLAYERS + me * 0x240
     squad = SQUADS + (at(mem, mine + 0x12)[0] & 1) * 32 * 0x348 + (at(mem, mine + 0x11)[0] & 31) * 0x348
-    score = at(mem, 0x591EF8, 2)
+    score = [num(mem, STATS + t * 0x2F4 + 8, "h") for t in (0, 1)]
     bvx, bvz = motion(mem, BALL + 0x50, BALL + 0x58)
     return {"side": side, "me": me, "pos": pos[me], "vel": vel, "keeper": keeper, "their_keeper": 12 - 11 * team,
             "mates": {i: pos[i] for i in ours if i != me}, "rivals": {i: p for i, p in pos.items() if i not in ours},

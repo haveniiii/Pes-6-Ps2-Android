@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-from pes6_menu import CRO, START, TRI, Screen, decide  # noqa: E402
+from pes6_menu import CRO, START, TRI, Screen, decide, slot  # noqa: E402
 
 DUMP = '''lista  capa=99 clave=-1 arg=1da4240 x[24,148] y[84,108] v=36
     tex=2007d685:dd30b320 rgba=7d696e6b x[24.5,30.5] y[83.5,89.5] v=4
@@ -48,3 +48,13 @@ def test_decisions():
     assert decide(judged(menu, done=.1, lost=.9, fits=.9), set()) == ("key", TRI)
     assert decide(judged(menu, done=.1, lost=.1, fits=.9, notice=.8), set()) == ("key", CRO)
     assert decide(judged(done=.1, lost=.1), {("key", CRO)}) == ("key", START)
+
+
+def test_only_an_empty_slot_is_free_to_save():
+    s = Screen("")
+    s.options = dict.fromkeys(["Save Data", "Saves remaining", "No.1", "Data saved in No. 1", "( 414KB)"])
+    assert slot(s) == ("No.1", False)
+    s.options = dict.fromkeys(["Save Data", "Saves remaining", "No.5", "( - KB)"])
+    assert slot(s) == ("No.5", True)
+    s.options = dict.fromkeys(["Save Data", "Loading", "( - KB)"])
+    assert slot(s) is None
