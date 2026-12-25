@@ -130,12 +130,23 @@ std::unique_ptr<lobby::Client> client(const std::string &name, uint16_t localPor
     return std::make_unique<lobby::Client>(server.substr(0, colon), static_cast<uint16_t>(port), localPort, name, version(), std::move(token));
 }
 
+// Entra al servidor cuando ya se sabe qué disco es: solo juegan entre sí los que tienen el mismo.
+bool g_joined = false;
+void join() {
+    if (g_joined || !versionReady()) return;
+    g_joined = true;
+    if (version().empty()) return g_ui->offline("No se pudo leer el disco del juego.");
+    g_net.c = client(g_ui->name(), 0, "");
+    g_ui->offline(g_net.c ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
+}
+
 void connect() {
     std::string name;
     std::getline(std::ifstream(file("online.txt")), name);
     if (name.empty()) name = "JUGADOR " + std::to_string(std::random_device{}() % 900u + 100u);
-    g_net.c = client(name, 0, "");
-    g_ui = std::make_unique<Ui>(g_net, name, g_net.c ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
+    g_ui = std::make_unique<Ui>(g_net, name, "Revisando el disco del juego...");
+    g_joined = false;
+    join();
 }
 
 void disconnect() {
@@ -154,6 +165,7 @@ bool look(lobby::View &v) {
         g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token);
         g_ui->notice(outcome(g_match.rival));
     }
+    if (!g_net.c) join();
     if (!g_net.c) return true;
     v = g_net.c->view();
     if (v.match.session != 0u && v.match.session == g_match.session) {  // el que ya se jugó

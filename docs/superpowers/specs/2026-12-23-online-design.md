@@ -185,6 +185,12 @@ Ranking, chat, espectadores, 2 contra 2, copas online, parches de datos. El text
 - Velocidad del cursor y cursor del arquero salen del registro del mando 1 de cada jugador (`0x3AA200`), que el juego llena desde el archivo de opciones al abrir. Viajan en cada paquete (`Card`), y tras el primer turno los dos equipos escriben los dos registros y llaman a `0x24D1B0`.
 - La configuración de botones guardada no viaja: el partido empieza con la normal y se puede cambiar en la pausa.
 
+## Mismo disco
+
+Solo se ven y juegan entre sí quienes tienen la misma versión y el mismo contenido de la ISO (`game` = versión + huella de todo el archivo,
+`pes6_disc_id.h`). La huella se calcula en segundo plano al entrar a NETWORK y queda en `disco.txt` mientras no cambien el tamaño ni la fecha.
+Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben entrar en la misma huella.
+
 ## Pausa online
 
 - Cada jugador tiene 3 pausas de 70 s como máximo por partido. START solo la pide: toma efecto (y se descuenta) cuando el balón sale de juego. Con una pedida, la del otro no hace nada.

@@ -1,5 +1,6 @@
 #include "pes6_online_match.h"
 #include "pes6_camera.h"
+#include "pes6_disc_id.h"
 #include "pes6_online_pause.h"
 #include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
@@ -47,6 +48,7 @@ constexpr ps2x::net::WarmStep kWarm[] = {
 };
 constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false, g_cardsApplied = false;
+DiscId g_disc;
 PadCard g_cards[2];  // con lo que entró cada uno
 const uint8_t *g_ram = nullptr;  // desde el primer cuadro del partido
 MatchPause g_pause;
@@ -201,11 +203,12 @@ std::string file(const char *name) {
     return (dir ? std::string(dir) + "/" : std::string()) + name;
 }
 
-std::string version() {
-    std::error_code ec;
-    const auto size = g_args.size() > 2 ? std::filesystem::file_size(g_args[2], ec) : 0u;
-    return std::string(kVersion) + "-" + std::to_string(ec ? 0u : size);
+bool versionReady() {
+    g_disc.start(g_args.size() > 2 ? g_args[2] : "", file("disco.txt"));
+    return g_disc.done();
 }
+
+std::string version() { return g_disc.id().empty() ? "" : std::string(kVersion) + "-" + g_disc.id(); }
 
 bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram) {
     PadCard card = PadCard::read(rdram, 0);

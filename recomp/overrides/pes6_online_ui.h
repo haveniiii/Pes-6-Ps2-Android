@@ -41,6 +41,7 @@ public:
     Ui(Requests &r, std::string name, std::string offline = "Buscando el servidor...")
         : m_r(r), m_name(std::move(name)), m_offline(std::move(offline)) {}
     const std::string &name() const { return m_name; }
+    void offline(const std::string &text) { m_offline = text; }
     void notice(const std::string &text) { m_notice = text; m_noticeEnd = m_frame + 240; }
 
     // Un paso por cuadro. Devuelve false cuando se sale del menú NETWORK.

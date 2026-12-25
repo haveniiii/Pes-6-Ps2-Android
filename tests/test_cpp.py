@@ -51,6 +51,9 @@ class CppTest(unittest.TestCase):
     def test_pad_card(self):
         self._run("test_pad_card.cpp")
 
+    def test_disc_id(self):
+        self._run("test_disc_id.cpp")
+
     def test_replay_limit(self):
         self._run("test_replay_limit.cpp")
 

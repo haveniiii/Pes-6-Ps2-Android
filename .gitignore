@@ -16,3 +16,4 @@ SLES_*
 __pycache__/
 .DS_Store
 online.txt
+disco.txt

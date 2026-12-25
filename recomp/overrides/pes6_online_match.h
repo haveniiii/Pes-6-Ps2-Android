@@ -12,6 +12,7 @@ class PS2Runtime;
 namespace pes6::online {
 
 std::string file(const char *name);  // archivo propio del online
+bool versionReady();                 // false mientras se lee el disco para saber cuál es; la primera llamada empieza
 std::string version();               // solo juegan entre sí los equipos con el mismo programa y el mismo disco
 
 // En el juego normal: abre el partido y deja este proceso en pausa hasta que termine.
