@@ -672,7 +672,7 @@ void place(uint8_t *ram, uint32_t end, const Box &copy) {
         const float key = o.item ? rdf(ram, o.item) : g_lastKey;  // lo que dibuja un nodo va con su clave
         if (key > g_lastKey) g_panels.clear();
         g_lastKey = key;
-        const bool hud = g_scene == 8u && o.fn == 0x1ECAA0u && (key == 4250.0f || key == 4251.0f);
+        const bool hud = (g_scene == 8u || g_scene == 14u) && o.fn == 0x1ECAA0u && (key == 4250.0f || key == 4251.0f);
         if (hud) placeHud(ram, o, to, key == 4251.0f);
         else placeObject(ram, o, to, i + 1 < g_objects.size() ? boxOf(ram, to, i + 2 < g_objects.size() ? g_objects[i + 2].start : end) : Box{});
     }
