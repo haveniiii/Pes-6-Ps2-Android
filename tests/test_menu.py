@@ -67,3 +67,13 @@ def test_fixture_reconoce_fecha_final_y_temporada_terminada():
         assert league.fixture(S(options=[name, "Set Formation"], help="Select")) == name
     assert league.fixture(S(options=["Season 1"], help="")) is None
     assert league.fixture(S(options=["Exit"], help="Select")) is None
+
+
+def test_leave_sale_del_editor_de_repeticiones():
+    from types import SimpleNamespace as S
+    import pes6_agent as agent
+    import pes6_league as league
+    editor = S(title="", options=["View", "Save", "Ctrl", "End"], notes=[])
+    assert [league.leave(editor, n) for n in range(4)] == [agent.CRO, agent.CRO, agent.START, agent.START]
+    assert league.leave(S(title="Highlights", options=["72'"], notes=[]), 0) == agent.START
+    assert league.leave(S(title="", options=[], notes=[]), 0) == agent.START

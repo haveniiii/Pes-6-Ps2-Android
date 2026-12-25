@@ -97,3 +97,13 @@ def test_after_half_time_my_team_uses_the_other_block():
 def test_shots_go_to_the_corner_away_from_the_keeper():
     kind, corner, _ = a.options(a.scene(memory({**BASE, 12: (50, 2)}, (40, 0), 9)))["shoot"][2]
     assert kind == "aim" and corner == -1
+
+
+def test_a_goal_in_stoppage_time_is_not_the_end():
+    def flow(code):
+        m = bytearray(memory(BASE, (0, 0), 9))
+        at = sum(n for z, n in a.ZONES[:[z for z, _ in a.ZONES].index(a.FLOW)])
+        m[at:at + 4] = bytes.fromhex(code)
+        return bytes(m)
+    assert not any(a.whistle(flow(c)) for c in ("04010000", "040a0700", "040c0101", "040c0104", "040d0700", "040e1002"))  # vistos en goles y saques
+    assert a.whistle(flow("040c0108"))

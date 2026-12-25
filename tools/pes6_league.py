@@ -38,36 +38,88 @@ class Camera:
                     print("foto:", e, file=sys.stderr, flush=True)
 
 
+def finished(name):
+    return bool(name) and re.fullmatch(r"Season \d+", name) is not None
+
+
+def cool(limit):
+    """En el teléfono, espera en el menú a que la batería baje de `limit` °C (el puente deja la lectura en temperatura.txt)."""
+    path, limit_c = limit
+    while path and float(path.read_text() or 0) > limit_c:
+        time.sleep(20)
+
+
+def leave(s, same):
+    """El botón que saca de una pantalla entre partidos: X, o START en las repeticiones y donde X ya no cambió nada."""
+    return agent.START if not (s.options or s.notes) or s.title == "Highlights" or same % 4 >= 2 else agent.CRO
+
+
+def back_to_league(menu, before, seconds):
+    """Pasa lo que haya hasta el menú de la liga en otra fecha; devuelve su nombre o None."""
+    end, last, same = time.time() + seconds, None, 0
+    while time.time() < end:
+        s = menu.look()
+        same, last = same + 1 if s == last else 0, s
+        if fixture(s) not in (None, before):
+            return fixture(s)
+        if fixture(s) is None:
+            menu.tap(leave(s, same))
+        time.sleep(1.5)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--estado", type=Path, required=True)
     a.add_argument("--live", required=True)
-    a.add_argument("--partidos", type=int, required=True)
+    a.add_argument("--partidos", type=int, default=99, help="cuántos jugar; sin esto, hasta terminar la temporada con su ceremonia")
     a.add_argument("--nivel")
     a.add_argument("--fotos", type=Path, required=True)
+    a.add_argument("--guardar", type=int, default=0, help="guarda cada N fechas en una casilla vacía")
+    a.add_argument("--temperatura", type=Path, help="archivo con los °C de la batería: entre fechas espera a que baje de --hasta")
+    a.add_argument("--hasta", type=float, default=37.5)
     args = a.parse_args()
     state = json.loads(args.estado.read_text())
     pilot.STATE = args.estado
     menu, jev, live = menus.Menu(Path(state["run"]), Path(state["pad"])), agent.Jev(args.nivel), agent.Live(args.live)
     camera = Camera(state, args.fotos)
     playing = lambda s: agent.scene(live.read()[1]) is not None or agent.at(live.read()[1], agent.FLOW, 2) == b"\x04\x0e"
-    results = []
-    for n in range(args.partidos):
-        before = fixture(menu.look())
-        if not menus.reach(menu, jev, "Play the next league match: go through the screens before it until the match is being played", 40, playing):
-            sys.exit(f"no llegó al partido desde {before}")
+    match = lambda: agent.Player(args.live, state["pad"], jev, trace=str(args.fotos / f"partido{len(results) + 1}.jsonl")).play(1500)["marcador"]
+    results, now = [], fixture(menu.look())
+    if not now:  # retoma también a mitad de un partido o desde una pantalla intermedia
+        if agent.at(live.read()[1], agent.FLOW)[0] == 4:
+            print("partido ya empezado:", match(), flush=True)
+        now = back_to_league(menu, None, 240)
+
+    def keep(why):
+        menus.pick_icon(menu, "Save")
+        time.sleep(2)
+        print(f"   guardar {why}:", menus.save(menu), flush=True)
+        time.sleep(2)
+
+    while len(results) < args.partidos and not finished(now):
+        cool((args.temperatura, args.hasta))
+        for _ in range(2):  # un segundo intento si los menús se atascan
+            if menus.reach(menu, jev, "Play the next league match: go through the screens before it until the match is being played", 40, playing):
+                break
+        else:
+            sys.exit(f"no llegó al partido desde {now}")
         camera.on = False
-        out = agent.Player(args.live, state["pad"], jev, trace=str(args.fotos / f"partido{n + 1}.jsonl")).play(1500)
-        results.append(out["marcador"])
-        print(f"{before}: {out['marcador']}", flush=True)
+        results.append(match())
+        print(f"{now}: {results[-1]}", flush=True)
         camera.on = True
-        # sin pantalla de texto no hay a quién preguntar: X pasa resultados y premios
-        end = time.time() + 180
-        while time.time() < end and fixture(menu.look()) in (None, before):
-            s = menu.look()
-            menu.tap(agent.CRO if (s.options or s.notes) and s.title != "Highlights" else agent.START)  # de las repeticiones solo se sale con START
-            time.sleep(1.5)
-        print("   ahora:", fixture(menu.look()) or str(menu.look())[:200], flush=True)
+        before, now = now, back_to_league(menu, now, 240)
+        if not now:
+            sys.exit(f"no volvió a la liga después de {before}: {str(menu.look())[:200]}")
+        print("   ahora:", now, flush=True)
+        camera.on = False
+        if args.guardar and len(results) % args.guardar == 0 and not finished(now):
+            keep(f"tras {before}")
+    if finished(now):
+        keep("la temporada terminada")
+        camera.on = True
+        menus.pick_icon(menu, "To ceremony")
+        time.sleep(75)  # la ceremonia entera, sin apurarla, para tenerla en fotos
+        print("   después de la ceremonia:", back_to_league(menu, now, 120), flush=True)
     camera.on = False
     print("resultados", results, "ganados", sum(x > y for x, y in results), "de", len(results), jev.summary())
 

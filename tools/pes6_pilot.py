@@ -34,7 +34,7 @@ CTL_SRC = ROOT / "tools" / "macos" / "pes6ctl.swift"
 CTL = QA / "bin" / "pes6ctl"
 BUGS = ROOT / "docs" / "bugs"
 DEFAULT_BIN = ROOT / "build" / "cmake" / "pes6"
-ELF = ROOT / "build" / "disc" / "SLES_542.03"
+ELF = Path(os.environ["PES6_ELF"]) if "PES6_ELF" in os.environ else ROOT / "build" / "disc" / "SLES_542.03"  # la tarjeta de memoria va junto al ELF
 MANIFEST = ROOT / "build" / "disc" / "manifest.json"
 ISO = os.environ.get("PES6_ISO", str(ROOT / "disc" / "pes6.iso"))
 

@@ -68,6 +68,12 @@ def paused(mem):
     return at(mem, 0x591DB5)[0] == 1 and at(mem, FLOW, 2) == b"\x04\x01"  # en las repeticiones y el entretiempo también vale 1
 
 
+def whistle(mem):
+    """El árbitro terminó el tiempo. Un gol en el descuento también detiene el juego con el reloj en cero, pero no llega a este paso."""
+    flow = at(mem, FLOW, 4)
+    return flow == b"\x04\x0c\x01\x08" or flow[0] != 4
+
+
 def motion(mem, speed, way):
     """Metros por segundo desde una velocidad en 1/256 de unidad por paso y un ángulo de 16 bits."""
     v, a = num(mem, speed, "i") / 256 * 60 / METER, num(mem, way, "H") * math.tau / 65536
@@ -466,7 +472,7 @@ class Player:
                 s = self.seen = scene(mem, self.slot)
                 if s is None and last and last["half"] >= 1 and last["left"] <= 0:
                     away = away or time.time()
-                    if time.time() - away > 5:
+                    if whistle(mem) or time.time() - away > 90:
                         break
                 if s is None:  # entrada, repetición o entretiempo; START solo fuera del juego: dentro sería una pausa
                     self.pick = self.open = None
