@@ -1,3 +1,4 @@
+import pytest
 import sys
 from pathlib import Path
 
@@ -77,3 +78,33 @@ def test_leave_sale_del_editor_de_repeticiones():
     assert [league.leave(editor, n) for n in range(4)] == [agent.CRO, agent.CRO, agent.START, agent.START]
     assert league.leave(S(title="Highlights", options=["72'"], notes=[]), 0) == agent.START
     assert league.leave(S(title="", options=[], notes=[]), 0) == agent.START
+
+
+@pytest.mark.parametrize("start,free", [(33, 34), (36, 1), (6, 5), (1, 36)])
+def test_save_encuentra_la_casilla_vacia_desde_cualquiera(start, free, monkeypatch):
+    import pes6_menu as menus
+    monkeypatch.setattr(menus.time, "sleep", lambda _: None)
+
+    class Card:  # 9 filas de 4; debajo de la última está "Change"
+        row, col, saved = (start - 1) // 4, (start - 1) % 4, None
+
+        def look(self):
+            s = Screen("")
+            if self.saved:
+                return s
+            number = self.row * 4 + self.col + 1
+            s.marked = "Change" if self.row == 9 else ""
+            s.options = dict.fromkeys(["Save Data", "Saves remaining"] + ([] if self.row == 9 else [f"No.{number}"])
+                                      + (["( - KB)"] if number == free or self.row == 9 else [f"Data saved in No. {number}"]))
+            return s
+
+        def tap(self, key):
+            if key == menus.CRO:
+                self.saved = self.row * 4 + self.col + 1
+            elif key == menus.DOWN:
+                self.row = (self.row + 1) % 10
+            elif key == menus.RIGHT:
+                self.col = (self.col + 1) % 4
+
+    card = Card()
+    assert menus.save(card) and card.saved == free

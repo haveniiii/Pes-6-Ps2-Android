@@ -181,11 +181,13 @@ def slot(s):
 
 def save(menu):
     """Guarda en la primera casilla vacía y nunca sobre otra partida: esto no lo decide Jev."""
-    for n in range(36):
+    for n in range(36):  # 9 filas de 4: el cursor empieza en cualquiera y a los lados da la vuelta en su fila
         for _ in range(20):
             s = menu.look()
             if slot(s):
                 break
+            if s.marked == "Change":  # debajo de la última fila
+                menu.tap(DOWN)
             time.sleep(.5)
         else:
             return False
@@ -197,7 +199,7 @@ def save(menu):
                     print("   guardado en", slot(s)[0], flush=True)
                     return True
             return False
-        menu.tap(DOWN if (n + 1) % 9 else RIGHT)
+        menu.tap(RIGHT if (n + 1) % 4 else DOWN)
     return False
 
 
