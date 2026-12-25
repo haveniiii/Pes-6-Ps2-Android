@@ -58,3 +58,12 @@ def test_only_an_empty_slot_is_free_to_save():
     assert slot(s) == ("No.5", True)
     s.options = dict.fromkeys(["Save Data", "Loading", "( - KB)"])
     assert slot(s) is None
+
+
+def test_fixture_reconoce_fecha_final_y_temporada_terminada():
+    from types import SimpleNamespace as S
+    import pes6_league as league
+    for name in ("Season 1 Fixture 2", "Season 1 Final fixture", "Season 1"):
+        assert league.fixture(S(options=[name, "Set Formation"], help="Select")) == name
+    assert league.fixture(S(options=["Season 1"], help="")) is None
+    assert league.fixture(S(options=["Exit"], help="Select")) is None

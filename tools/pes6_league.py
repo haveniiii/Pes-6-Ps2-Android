@@ -16,8 +16,8 @@ import pes6_pilot as pilot  # noqa: E402
 
 
 def fixture(screen):
-    """"Season 1 Fixture 2" del menú de la liga, o None en otra pantalla."""
-    return next((o for o in screen.options if re.fullmatch(r"Season \d+ Fixture \d+", o)), None) if screen.help else None
+    """"Season 1 Fixture 2", "Season 1 Final fixture" o "Season 1" (terminada) del menú de la liga, o None en otra pantalla."""
+    return next((o for o in screen.options if re.fullmatch(r"Season \d+( Fixture \d+| Final fixture)?", o)), None) if screen.help else None
 
 
 class Camera:
@@ -65,7 +65,7 @@ def main():
         end = time.time() + 180
         while time.time() < end and fixture(menu.look()) in (None, before):
             s = menu.look()
-            menu.tap(agent.CRO if s.options or s.notes else agent.START)  # de las repeticiones solo se sale con START
+            menu.tap(agent.CRO if (s.options or s.notes) and s.title != "Highlights" else agent.START)  # de las repeticiones solo se sale con START
             time.sleep(1.5)
         print("   ahora:", fixture(menu.look()) or str(menu.look())[:200], flush=True)
     camera.on = False
