@@ -14,6 +14,8 @@ import pes6_pilot  # noqa: E402
 
 LINE = re.compile(r'^(texto|lista|sprite|icono)\s.*?x\[(-?\d+),(-?\d+)\] y\[(-?\d+),(-?\d+)\](.*)$')
 
+ICONS = re.compile(r"[^\x20-\x7e\u00a1-\u024f]|\ufffd")  # los botones van dentro del texto como letras propias
+
 
 class Screen:
     """title, help, options {texto: (x, y)} en orden de lectura, marked (la que tiene el cursor) y notes (lo demás que se lee)."""
@@ -25,8 +27,9 @@ class Screen:
             if m:
                 box = tuple(map(int, m.group(2, 3, 4, 5)))
                 said = re.search(r'"(.*)"$', m[6])
-                if m[1] == "texto" and said and said[1].strip():
-                    texts.append((said[1].strip(), box))
+                name = ICONS.sub("", said[1]).strip() if m[1] == "texto" and said else ""
+                if re.search(r"\w", name):
+                    texts.append((name, box))
                 kind = m[1]
             elif box and kind == "lista" and re.search(r"rgba=(?!80|00)[0-9a-f]{2}808080 ", line):  # el resplandor late: solo cambia su transparencia
                 glows.append(box)
@@ -34,7 +37,7 @@ class Screen:
         around = [(t, b) for t, b in texts for g in glows if g[0] <= b[0] + 2 and b[1] <= g[1] + 2 and g[2] <= b[2] and b[3] <= g[3]]
         self.marked = around[-1][0] if around else ""
         self.title = next((t for t, b in texts if b[3] < 66), "")
-        self.help = next((t for t, b in texts if b[2] > 410), "")
+        self.help = next((t for t, b in texts if b[2] > 410 and len(t) > 12), "")
         self.options, self.notes = {}, []
         for t, b in sorted(texts, key=lambda x: (x[1][2], x[1][0])):
             if t in (self.title, self.help):
@@ -146,13 +149,12 @@ def pick_main(menu, item):
 
 
 def reach(menu, jev, goal, steps):
-    past, tried, last = [], set(), None
+    past, steps_at = [], {}  # pantalla -> pasos ya dados en ella: volver a la misma es señal de que no servían
     for n in range(steps):
         s = menu.look()
-        if s != last:
-            tried, last = set(), s
+        tried = steps_at.setdefault((s.title, tuple(s.options), tuple(s.notes)), set())
         main = bool(s.help) and not s.options and not s.title
-        items = list(MAIN) if main else list(s.options)[:60] if s.marked else []
+        items = list(MAIN) if main else list(s.options)[:60] if s.marked else [o for o in s.options if o in DIRECT]
         state = {"program": "menus of the football game Pro Evolution Soccer 6", "goal": goal,
                  "screen": {"title": "Main menu" if main else s.title, "highlighted": s.marked, "items": items or list(s.options)[:60], "help_line": s.help, "messages": s.notes}}
         state["screen"] = {k: v for k, v in state["screen"].items() if v}
@@ -181,9 +183,8 @@ def reach(menu, jev, goal, steps):
                 menu.tap(CRO)
             what = f"chose '{step[1]}' on '{s.title}'"
         time.sleep(.6)
-        if menu.look() == s:
-            tried.add(step)
-        else:
+        tried.add(step)
+        if menu.look() != s:
             past.append(what)
     return False
 

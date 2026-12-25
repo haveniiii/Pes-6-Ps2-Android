@@ -25,6 +25,11 @@ def test_reads_title_options_help_and_cursor():
     assert (s.title, list(s.options), s.marked, s.help) == ("MODE SELECT", ["New Game", "Load Data"], "Load Data", "Continue with saved data.")
 
 
+def test_button_icons_are_not_part_of_the_name():
+    s = Screen('texto  capa=0 clave=1 arg=1 x[200,260] y[60,76] v=8 "\ufffd\x7f Random"\ntexto  capa=0 clave=1 arg=1 x[9,12] y[90,99] v=8 "\ufffd"\n' + DUMP)
+    assert "Random" in s.options and "" not in s.options
+
+
 def test_empty_screen():
     s = Screen("-- envio\n")
     assert (s.title, s.options, s.marked) == ("", {}, "") and s == Screen("")
