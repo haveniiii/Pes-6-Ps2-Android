@@ -86,3 +86,9 @@ def test_every_situation_has_a_play():
 
 def test_blocked_lane():
     assert a.lane((0, 0), (10, 0), [(5, 1)]) == 1 and a.lane((0, 0), (10, 0), [(20, 0)]) == 10
+
+
+def test_after_half_time_my_team_uses_the_other_block():
+    s = a.scene(memory({1: (50, 0), 12: (-50, 0), 20: (30, 0)}, (30, 0), 20, team=0, me=20, flip=-1))
+    assert s["keeper"] == 12 and s["their_keeper"] == 1 and s["have"]
+    assert a.dist(s["pos"], (30, 0)) < .001 and 9 in s["rivals"] and 21 in s["mates"]

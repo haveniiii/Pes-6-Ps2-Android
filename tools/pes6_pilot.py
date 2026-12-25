@@ -211,7 +211,7 @@ def cmd_launch(a):
     # copia propia: la otra sesión recompila build-up sin avisar; cp+rename deja intacto un binario en uso
     binary = QA / "bin" / "pes6"
     binary.parent.mkdir(parents=True, exist_ok=True)
-    tmp = binary.with_suffix(".tmp")
+    tmp = binary.with_suffix(f".{os.getpid()}.tmp")  # dos lanzamientos a la vez no se pisan
     shutil.copy2(src, tmp)
     os.replace(tmp, binary)
     run = QA / "runs" / time.strftime("%Y%m%d-%H%M%S")

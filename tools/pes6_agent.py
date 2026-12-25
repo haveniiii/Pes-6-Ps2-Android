@@ -84,7 +84,7 @@ def scene(mem, pad=0):
             team, me = c[1], c[0x10]
     if me is None or not 1 <= me <= 22:
         return None
-    keeper = 1 + 11 * team
+    keeper = 1 if me <= 11 else 12  # tras el descanso los bloques 1-11 y 12-22 cambian de equipo; el mando y el marcador no
     side = 1 if num(mem, PLAYERS + keeper * 0x240 + 0xE0, "f") < 0 else -1  # el arquero propio dice hacia dónde se ataca
     pos, vel = {}, {}
     for i in range(1, 23):
@@ -97,7 +97,7 @@ def scene(mem, pad=0):
     squad = SQUADS + (at(mem, mine + 0x12)[0] & 1) * 32 * 0x348 + (at(mem, mine + 0x11)[0] & 31) * 0x348
     score = [num(mem, STATS + t * 0x2F4 + 8, "h") for t in (0, 1)]
     bvx, bvz = motion(mem, BALL + 0x50, BALL + 0x58)
-    return {"side": side, "me": me, "pos": pos[me], "vel": vel, "keeper": keeper, "their_keeper": 12 - 11 * team,
+    return {"side": side, "me": me, "pos": pos[me], "vel": vel, "keeper": keeper, "their_keeper": 13 - keeper,
             "mates": {i: pos[i] for i in ours if i != me}, "rivals": {i: p for i, p in pos.items() if i not in ours},
             "ball": (side * num(mem, BALL + 0x10, "f") / METER, side * num(mem, BALL + 0x18, "f") / METER), "ball_vel": (side * bvx, side * bvz),
             "high": num(mem, BALL + 0x14, "f") < -380, "dead": at(mem, 0x591F24)[0], "hands": at(mem, 0x591F14)[0] != 0,
