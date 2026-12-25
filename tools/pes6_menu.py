@@ -201,11 +201,14 @@ def save(menu):
     return False
 
 
-def reach(menu, jev, goal, steps):
+def reach(menu, jev, goal, steps, until=lambda s: False):
+    """True al cumplir la meta: la da por cumplida Jev o, si se puede comprobar, until(pantalla)."""
     known = {}  # título -> dibujos de esa fila
     past, steps_at = [], {}  # pantalla -> pasos ya dados en ella: volver a la misma es señal de que no servían
     for n in range(steps):
         s = menu.look()
+        if until(s):
+            return True
         if "Save Data" in s.options:
             return save(menu)
         tried = steps_at.setdefault((s.title, tuple(s.options), tuple(s.notes)), set())
