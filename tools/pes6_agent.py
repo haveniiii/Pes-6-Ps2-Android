@@ -1,8 +1,9 @@
-"""pes6_agent.py --live <archivo> --pad <archivo> [--cerebro reglas|azar|jev] [--mando 0] [--segundos 60]: juega un partido de PES6 en curso.
+"""pes6_agent.py --live <archivo> --pad <archivo> [--cerebro reglas|azar|jev|jev_elige] [--mando 0] [--segundos 60]: juega un partido de PES6 en curso.
 
 El juego publica su memoria (PS2X_LIVE, PS2X_LIVE_MAP=MAP) y lee los botones de un archivo (PS2X_PAD_SCRIPT). El código calcula distancias, marcas y
-líneas de pase y arma las opciones; el cerebro solo elige una; el código la ejecuta. Jev (typesafe.ai) no calcula: por eso recibe palabras.
-La clave de Jev se lee de ~/.config/pes6/jev.key y nunca se imprime. Solo viajan datos del partido, sin nombres."""
+líneas de pase y arma las jugadas posibles; el cerebro las juzga; el código elige y ejecuta. Jev (typesafe.ai) no calcula: por eso recibe palabras.
+La clave de Jev se lee de ~/.config/pes6/jev.key y nunca se imprime. Solo viajan datos del partido, sin nombres.
+Marcador, tiempo, energía, velocidades y escala de la cancha: direcciones publicadas en pes6-recomp [kilnan], GPL-3.0."""
 import argparse
 import http.client
 import json
@@ -17,13 +18,17 @@ import threading
 import time
 from pathlib import Path
 
-ZONES = ((0x58E5B0, 0x240 * 23), (0x591E00, 0x200), (0x592800, 0x140), (0x5A0BA0, 0x10), (0xCBBDE0, 0x10))
+PLAYERS, MATCH, CURSORS, SQUADS, BALL, FLOW = 0x58E5B0, 0x591D00, 0x592800, 0x592980, 0x5A0B90, 0xCBBDE0
+ZONES = ((PLAYERS, 0x240 * 23), (MATCH, 0x300), (CURSORS, 0x140), (SQUADS, 0x348 * 64), (BALL, 0xA0), (FLOW, 0x10))
 MAP = ",".join("%x:%x" % z for z in ZONES)
 KEY = Path.home() / ".config" / "pes6" / "jev.key"
 UP, RIGHT, DOWN, LEFT = 0x10, 0x20, 0x40, 0x80
-START, R1, CIR, CRO, SQU = 0x8, 0x800, 0x2000, 0x4000, 0x8000
-METER = 250.0  # shortcut: escala estimada con la posición de los arqueros; medir con las líneas si hace falta precisión
-GOAL = 52.5
+START, L2, R2, L1, R1, TRI, CIR, CRO, SQU = 0x8, 0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000, 0x8000
+GOAL, WIDE = 52.5, 34.0
+METER = 13465 / GOAL
+AHEAD = .2  # s entre mirar y apretar: la respuesta de Jev desde Chile más la espera del juego
+HALF = 18000  # pasos de un tiempo en partido de 10 minutos
+FREE_KICK, THROW, CORNER, PENALTY, OFFSIDE, GOAL_KICK, KICK_OFF, SHOOTOUT = range(1, 9)
 
 
 class Live:
@@ -50,30 +55,55 @@ def at(mem, address, n=1):
     raise KeyError(hex(address))
 
 
+def num(mem, address, kind):
+    return struct.unpack("<" + kind, at(mem, address, struct.calcsize(kind)))[0]
+
+
+def playing(mem):
+    return at(mem, FLOW, 2) == b"\x04\x01" and not paused(mem)
+
+
+def paused(mem):
+    return at(mem, 0x591DB5)[0] == 1
+
+
+def motion(mem, speed, way):
+    """Metros por segundo desde una velocidad en 1/256 de unidad por paso y un ángulo de 16 bits."""
+    v, a = num(mem, speed, "i") / 256 * 60 / METER, num(mem, way, "H") * math.tau / 65536
+    return v * math.cos(a), -v * math.sin(a)
+
+
 def scene(mem, pad=0):
-    """El partido visto por un mando: metros, y siempre atacando hacia +x. None si ahora no se juega."""
-    if at(mem, 0xCBBDE0, 2) != b"\x04\x01":
+    """El partido visto por un mando: metros, y siempre atacando hacia +x. None si no se juega o el mando no maneja a nadie."""
+    if not playing(mem):
         return None
     me = team = None
     for i in range(8):
-        c = at(mem, 0x592800 + i * 0x28, 0x28)
+        c = at(mem, CURSORS + i * 0x28, 0x28)
         if c[0] == pad and c[1] <= 1:
             team, me = c[1], c[0x10]
     if me is None or not 1 <= me <= 22:
         return None
-    raw = {}
-    for i in range(1, 23):
-        x, _, z = struct.unpack("<3f", at(mem, 0x58E5B0 + i * 0x240 + 0xE0, 12))
-        raw[i] = (x / METER, z / METER)
     keeper = 1 + 11 * team
-    side = 1 if raw[keeper][0] < 0 else -1  # el arquero propio dice hacia dónde se ataca
+    side = 1 if num(mem, PLAYERS + keeper * 0x240 + 0xE0, "f") < 0 else -1  # el arquero propio dice hacia dónde se ataca
+    pos, vel = {}, {}
+    for i in range(1, 23):
+        p = PLAYERS + i * 0x240
+        vx, vz = motion(mem, p + 0x1C, p + 0x28)
+        vel[i] = (side * vx, side * vz)
+        pos[i] = (side * num(mem, p + 0xE0, "f") / METER + vel[i][0] * AHEAD, side * num(mem, p + 0xE8, "f") / METER + vel[i][1] * AHEAD)
     ours = range(keeper, keeper + 11)
-    pos = {i: (side * x, side * z) for i, (x, z) in raw.items()}
-    x, y, z = struct.unpack("<3f", at(mem, 0x5A0BA0, 12))
-    return {"side": side, "me": me, "pos": pos[me], "keeper": keeper,
+    mine = PLAYERS + me * 0x240
+    squad = SQUADS + (at(mem, mine + 0x12)[0] & 1) * 32 * 0x348 + (at(mem, mine + 0x11)[0] & 31) * 0x348
+    score = at(mem, 0x591EF8, 2)
+    bvx, bvz = motion(mem, BALL + 0x50, BALL + 0x58)
+    return {"side": side, "me": me, "pos": pos[me], "vel": vel, "keeper": keeper, "their_keeper": 12 - 11 * team,
             "mates": {i: pos[i] for i in ours if i != me}, "rivals": {i: p for i, p in pos.items() if i not in ours},
-            "ball": (side * x / METER, side * z / METER), "high": y < -380, "dead": at(mem, 0x591F24)[0],
-            "ours": at(mem, 0x591E67 + team)[0] == 0, "have": at(mem, 0x591E4C)[0] == me}
+            "ball": (side * num(mem, BALL + 0x10, "f") / METER, side * num(mem, BALL + 0x18, "f") / METER), "ball_vel": (side * bvx, side * bvz),
+            "high": num(mem, BALL + 0x14, "f") < -380, "dead": at(mem, 0x591F24)[0], "hands": at(mem, 0x591F14)[0] != 0,
+            "ours": at(mem, 0x591E67 + team)[0] == 0, "carrier": at(mem, 0x591E4C)[0], "have": at(mem, 0x591E4C)[0] == me,
+            "score": (score[team], score[1 - team]), "half": at(mem, 0x591DCD)[0], "left": num(mem, 0x591E0C, "I") / HALF,
+            "energy": num(mem, squad + 0xD8, "I") / 65536}
 
 
 def dist(a, b):
@@ -95,68 +125,195 @@ def words(value, *steps):
     return next((w for top, w in steps if value < top), steps[-1][1])
 
 
+def tap(button, hold=.10, before=0):
+    return [(0, .034), (button | before, hold)]
+
+
 def options(s):
-    """Opciones de ahora: nombre -> (descripción para el cerebro, puntaje de las reglas, orden)."""
-    goal, me, rivals = (GOAL, 0.0), s["pos"], list(s["rivals"].values())
-    if not s["have"]:
-        if s["ours"]:
-            return {"support": ("Our team has the ball. Move forward into space.", 1, ("run", goal, 0))}
-        near = dist(me, s["ball"])
-        between = (s["ball"][0] - 4, s["ball"][1] * .85)
-        reach = words(near, (3, "within reach"), (12, "close"), (99, "far"))
-        return {
-            "tackle": (f"Run at the ball and try to win it. The ball is {reach}.", 2 if near < 12 else 1.2, ("run", s["ball"], CRO)),
-            "contain": ("Stay between the ball and our goal without diving in.", 1.5, ("run", between, 0)),
-            "double_team": ("Send a teammate to press while holding position.", 1.0, ("run", between, SQU)),
-        }
-    out = {}
-    to_goal, threat = dist(me, goal), min(rivals, key=lambda r: dist(me, r))
-    ahead = lane(me, (min(me[0] + 10, GOAL), me[1]), rivals)
-    if to_goal < 30:
-        far = words(to_goal, (13, "very close"), (21, "close"), (99, "at long range"))
-        way = words(lane(me, goal, rivals), (1.2, "blocked"), (99, "clear"))
-        out["shoot"] = (f"Shoot. The goal is {far} and the way is {way}.", 5 - to_goal / 8, ("tap", goal, SQU, .10 if to_goal < 15 else .16))
-    if me[0] > 25 and abs(me[1]) > 14:
-        out["cross"] = ("Cross the ball into the box from the wing.", 1.6, ("tap", (GOAL - 8, 0), CIR, .22))
-    space = words(ahead, (1.5, "closed by a rival"), (4, "tight"), (99, "open"))
-    out["dribble"] = (f"Keep the ball and run at the goal. The space ahead is {space}.", min(ahead, 5) / 2.5, ("run", goal, R1 if ahead > 4 else 0))
-    if dist(me, threat) < 4:
-        out["protect"] = ("Turn away from the nearest rival, who is on top of me.", .6, ("run", (2 * me[0] - threat[0], 2 * me[1] - threat[1]), 0))
-    passes = []
+    """Jugadas de ahora: nombre -> (descripción para el cerebro, puntaje de las reglas, (tipo, hacia dónde, qué apretar))."""
+    if s["dead"]:
+        return set_piece(s)
+    if s["hands"]:
+        return in_hands(s)
+    return with_ball(s) if s["have"] else without_ball(s)
+
+
+def passes(s):
+    """Hasta tres compañeros para pasarla al pie y dos para el pase al vacío, los mejores primero."""
+    me, rivals = s["pos"], list(s["rivals"].values())
+    line = max(sorted((r[0] for r in rivals), reverse=True)[1], s["ball"][0], 0.0)  # fuera de juego
+    feet, runs = [], []
     for i, p in s["mates"].items():
-        d = dist(me, p)
-        if (i == s["keeper"] and me[0] > -30) or not 5 < d < 38:
+        d, off = dist(me, p), p[0] > line + .3
+        if off or (i == s["keeper"] and me[0] > -25) or not 4 < d < 42:
             continue
-        free, clear, gain = min(dist(p, r) for r in rivals), lane(me, p, rivals), p[0] - me[0]
-        passes.append((min(free, 8) / 4 + min(clear, 3) / 2 + gain / 18 - d / 40, i, p, free, clear, gain, d))
-    for name, (score, _, p, free, clear, gain, d) in zip(("pass_a", "pass_b", "pass_c"), sorted(passes, reverse=True)):
+        v = s["vel"][i]
+        to = (p[0] + v[0] * d / 25, p[1] + v[1] * d / 25)  # donde lo encontrará la pelota
+        free, clear, gain = min(dist(to, r) for r in rivals), lane(me, to, rivals), p[0] - me[0]
+        feet.append((min(free, 8) / 4 + min(clear, 3) / 2 + gain / 18 - d / 40, i, to, free, clear, gain, d))
+        if i != s["keeper"] and gain > 0 and d < 32:
+            space = (min(p[0] + 9, GOAL - 4), p[1] * .9)
+            room = min(dist(space, r) for r in rivals)
+            if room > 2.5:
+                runs.append((min(room, 8) / 4 + min(lane(me, space, rivals), 3) / 2 + gain / 20 - .6, i, space, room, lane(me, space, rivals), space[0] > line))
+    return sorted(feet, reverse=True)[:3], sorted(runs, reverse=True)[:2]
+
+
+def with_ball(s):
+    goal, me, rivals, out = (GOAL, 0.0), s["pos"], list(s["rivals"].values()), {}
+    to_goal, threat = dist(me, goal), min(rivals, key=lambda r: dist(me, r))
+    close, ahead = dist(me, threat), lane(me, (min(me[0] + 10, GOAL), me[1]), rivals)
+    keeper = s["rivals"][s["their_keeper"]]
+    field = [r for i, r in s["rivals"].items() if i != s["their_keeper"]]
+    alone = to_goal < 30 and lane(me, goal, field) > 2.5
+    if to_goal < 32:
+        far = words(to_goal, (13, "very close"), (21, "close"), (99, "at long range"))
+        way = "clear, only the keeper is left" if alone else words(lane(me, goal, field), (1.2, "blocked by a defender"), (99, "partly clear"))
+        out["shoot"] = (f"Powerful shot. The goal is {far} and the way is {way}.", 5 - to_goal / 8, ("do", goal, tap(SQU, .10 if to_goal < 15 else .16)))
+        if to_goal < 22:
+            corner = (GOAL, -3 if keeper[1] > 0 else 3)
+            out["placed_shot"] = (f"Placed shot to the far corner, more accurate but slower. The way is {way}.", 4.4 - to_goal / 8, ("do", corner, tap(SQU, .09) + [(0, .05), (R2, .06)]))
+        if alone and dist(keeper, goal) > 6 and 10 < to_goal < 26:
+            out["chip"] = ("Chip the ball over the keeper, who has come off the line.", 3.4, ("do", goal, tap(SQU, .10, L1)))
+    if me[0] > 25 and abs(me[1]) > 14:
+        box = sum(p[0] > 36 and abs(p[1]) < 14 for p in s["mates"].values())
+        who = words(box, (1, "none of my teammates is in the box"), (2, "one teammate is in the box"), (99, "several teammates are in the box"))
+        out["cross"] = (f"High cross into the box from the wing; {who}.", .6 + .6 * min(box, 2), ("do", (GOAL - 8, 0), tap(CIR, .20)))
+        out["cut_inside"] = ("Carry the ball from the wing towards the edge of the box.", 1.2, ("run", (GOAL - 14, 0), 0))
+    space = words(ahead, (1.5, "closed by a rival"), (4, "tight"), (99, "open"))
+    out["dribble"] = (f"Run at the goal with the ball. The space ahead is {space}.", min(ahead, 5) / 2.5, ("run", goal, R1 if ahead > 4 else 0))
+    if ahead > 6 and me[0] < 35:
+        out["knock_on"] = ("Kick the ball far ahead and sprint after it, there is a lot of open space.", 1.7, ("do", goal, [(R1, .12), (0, .05), (R1, .07), (0, .05), (R1, .12)]))
+    if close < 4:
+        out["step_over"] = ("Step-over feint to beat the rival in front of me.", .5, ("do", goal, [(L1, .05), (0, .05), (L1, .05), (0, .15)]))
+        out["protect"] = ("Turn away from the nearest rival, who is on top of me.", .6, ("run", (2 * me[0] - threat[0], 2 * me[1] - threat[1]), 0))
+        if me[0] < -30:
+            out["clear"] = ("Kick the ball long out of danger, giving up possession.", 1.0, ("do", (me[0] + 40, me[1]), tap(CIR, .28)))
+    feet, runs = passes(s)
+    for name, (score, _, p, free, clear, gain, d) in zip(("pass_a", "pass_b", "pass_c"), feet):
         where = words(gain, (-4, "behind me"), (6, "level with me"), (99, "closer to the goal"))
         mark = words(free, (3, "tightly marked"), (6, "lightly marked"), (99, "unmarked"))
-        out[name] = (f"Pass to a teammate {where}, {mark}, with the passing lane {words(clear, (1.5, 'blocked'), (99, 'clear'))}.", score,
-                     ("tap", p, CIR if d > 25 else CRO, .10 if d < 15 else .18))
+        length = words(d, (12, "Short pass"), (26, "Medium pass"), (99, "Long lofted pass"))
+        way = "over the rivals" if d >= 26 else "with a " + words(clear, (1.5, "blocked"), (99, "clear")) + " passing lane"
+        out[name] = (f"{length} to a teammate {where}, {mark}, {way}.", score, ("do", p, tap(CIR, .18) if d >= 26 else tap(CRO, .08 if d < 12 else .15)))
+    for name, (score, _, p, room, clear, behind) in zip(("through_a", "through_b"), runs):
+        where = "behind the last defender" if behind else "into space in front of a teammate"
+        out[name] = (f"Through ball {where}, who can run onto it; the lane is {words(clear, (1.5, 'blocked'), (99, 'clear'))}.", score, ("do", p, tap(TRI, .14)))
     return out
 
 
-def situation(s):
-    """Lo que lee Jev junto a las opciones."""
+def without_ball(s):
+    me, ball, goal = s["pos"], s["ball"], (GOAL, 0.0)
+    near = dist(me, ball)
+    if s["ours"]:
+        if s["carrier"] > 22 and near < 7 and me[0] > 32:  # la pelota viene hacia mí cerca del arco
+            return {"first_time_shot": ("The ball is coming to me near the goal: hit it first time.", 2, ("do", goal, tap(SQU, .12))),
+                    "control": ("The ball is coming to me near the goal: control it first.", 1, ("run", ball, 0))}
+        return {"receive": ("Move to the ball.", 1, ("run", ball if s["carrier"] > 22 else goal, 0))}
+    if s["high"] and near < 8:
+        return {"clearing_header": ("The ball is in the air near me: head it far away.", 2 if me[0] < -25 else 1, ("do", (me[0] + 30, me[1]), tap(SQU, .12))),
+                "header_pass": ("The ball is in the air near me: head it to a teammate.", 1.5, ("do", (me[0] + 10, 0), tap(CRO, .08)))}
+    between = (ball[0] - 4, ball[1] * .85)
+    beaten = me[0] > ball[0] + 2
+    reach = words(near, (2.5, "within reach"), (12, "close"), (99, "far"))
+    out = {
+        "press": (f"Chase the ball and try to win it standing. The ball is {reach}" + (", but the rival has already passed me." if beaten else "."), 2 if near < 12 else 1.2, ("run", ball, CRO | (R1 if near > 6 else 0))),
+        "contain": ("Stay between the ball and our goal and wait for a mistake.", 1.5 if near < 6 else 1, ("run", between, R1 if near > 10 else 0)),
+        "double_team": ("Call a teammate to press the rival while I cover the space.", 1.3, ("run", between, SQU)),
+    }
+    if near < 3:
+        danger = " Very risky here, it could give away a penalty." if ball[0] < -36 and abs(ball[1]) < 20 else ""
+        out["slide"] = ("Sliding tackle: wins the ball or leaves me on the ground, and may be a foul." + danger, .6, ("do", ball, tap(CIR, .08) + [(0, .5)]))
+    if any(dist(p, ball) + 3 < near for i, p in s["mates"].items() if i != s["keeper"]):
+        out["switch"] = ("Take control of a teammate who is nearer to the ball.", 1.8 if near > 8 else .9, ("do", ball, tap(L1, .06)))
+    if ball[0] < -30 and not any(p[0] < ball[0] - 1 for i, p in s["mates"].items() if i != s["keeper"]) and not me[0] < ball[0]:
+        out["keeper_out"] = ("The rival is alone against our keeper: bring the keeper out.", 2.2, ("run", ball, TRI))
+    return out
+
+
+def set_piece(s):
+    kind, me, goal, z = s["dead"], s["pos"], (GOAL, 0.0), 1 if s["ball"][1] < 0 else -1  # z: hacia el centro
+    if kind == KICK_OFF or not s["ours"] and kind not in (PENALTY, SHOOTOUT):
+        return {"wait": ("Wait.", 1, ("do", goal, tap(CRO, .08)))}
+    if kind in (PENALTY, SHOOTOUT):
+        verb, button = ("Shoot the penalty", SQU) if s["ours"] else ("Dive", 0)
+        return {n: (f"{verb} {n.replace('_', ' ')}.", random.random(), ("side", d, [(button, .12)])) for n, d in (("to_the_left", LEFT), ("to_the_right", RIGHT), ("in_the_middle", 0))}
+    if kind == CORNER:
+        return {"near_post": ("Corner kick to the near post.", 1, ("do", (GOAL - 4, -z * 4), tap(CIR, .16))),
+                "far_post": ("Corner kick to the far post.", 1.2, ("do", (GOAL - 6, z * 6), tap(CIR, .24))),
+                "short_corner": ("Short corner to a teammate close by.", .8, ("do", (GOAL - 10, s["ball"][1] * .8), tap(CRO, .08)))}
+    if kind == THROW:
+        feet, _ = passes(s)
+        return {n: (f"Throw-in to a teammate who is {words(p[3], (3, 'tightly marked'), (99, 'free'))}.", p[0], ("do", p[2], tap(CRO if p[6] < 15 else CIR, .10)))
+                for n, p in zip(("throw_a", "throw_b", "throw_c"), feet)} or {"throw": ("Throw-in.", 1, ("do", goal, tap(CRO, .10)))}
+    if kind == GOAL_KICK:
+        return {"long_kick": ("Long goal kick up the pitch.", 1, ("do", goal, tap(CIR, .25))), "short_kick": ("Short goal kick to a defender, keeps the ball but is risky under pressure.", .8, ("do", (me[0] + 10, 20 * z), tap(CRO, .08)))}
+    out = {}
+    if kind == FREE_KICK and dist(s["ball"], goal) < 30:
+        out["direct_shot"] = ("Shoot the free kick directly at goal.", 2, ("do", goal, tap(SQU, .17)))
+    if s["ball"][0] > 15:
+        out["free_kick_cross"] = ("Send the free kick high into the box.", 1.5, ("do", (GOAL - 7, 0), tap(CIR, .22)))
+    out["free_kick_pass"] = ("Play the free kick short and keep the ball.", 1.2, ("do", (me[0] + 10, me[1] * .8), tap(CRO, .09)))
+    return out
+
+
+def in_hands(s):
+    if not s["ours"]:
+        return {"drop_back": ("The rival keeper has the ball: go back to position.", 1, ("run", (s["pos"][0] - 15, s["pos"][1]), 0))}
+    return {"throw_out": ("Throw the ball short to a free defender.", 1.2, ("do", (0, 20), tap(CRO, .10))), "drop_kick": ("Kick the ball long up the pitch.", 1, ("do", (GOAL, 0), tap(CIR, .25)))}
+
+
+def situation(s, past=()):
+    """El contexto que lee Jev junto a las jugadas: todo en palabras, nada que calcular."""
     near = min(dist(s["pos"], r) for r in s["rivals"].values())
-    return {"game": "football match, I control one player at a time",
-            "possession": "I have the ball" if s["have"] else "my team has the ball" if s["ours"] else "the rival team has the ball",
-            "zone": words(s["ball"][0], (-25, "near our own goal"), (0, "our half"), (25, "their half"), (99, "near their goal")),
-            "pressure": words(near, (2, "a rival is touching me"), (5, "a rival is close"), (99, "nobody near me"))}
+    ahead, late = s["score"][0] - s["score"][1], s["half"] >= 1 and s["left"] < .25
+    game = words(ahead, (-1, "we are losing by several goals"), (0, "we are losing by one goal"), (1, "the game is tied"), (2, "we are winning by one goal"), (99, "we are winning comfortably"))
+    fast = sum(1 for i, r in s["rivals"].items() if r[0] > s["ball"][0]) <= 4
+    out = {"game": "football match, I control one player at a time", "score": game, "time": "the match is about to end" if late else "there is plenty of time left",
+           "possession": "I have the ball" if s["have"] else "my team has the ball" if s["ours"] else "the rival team has the ball",
+           "ball_zone": words(s["ball"][0], (-36, "inside or next to our own box"), (-15, "our defensive third"), (15, "midfield"), (36, "attacking third"), (99, "inside or next to their box")),
+           "ball_side": "centre" if abs(s["ball"][1]) < 12 else "wing",
+           "pressure_on_me": words(near, (2, "a rival is touching me"), (5, "a rival is close"), (99, "nobody near me"))}
+    if s["ours"] and s["ball"][0] > -10 and fast:
+        out["chance"] = "counter-attack: few defenders are behind the ball"
+    if 0 < s["energy"] < 25:
+        out["my_player"] = "exhausted"
+    if past:
+        out["my_last_plays"] = list(past)
+    return out
 
 
-def rules(s, opts):
+def rules(s, opts, past=()):
     return max(opts, key=lambda k: opts[k][1])
 
 
-def chance(s, opts):
+def chance(s, opts, past=()):
     return random.choice(list(opts))
 
 
-class Jev:
-    ASK = "Which play gives my team the best chance to score, or to win the ball back if we do not have it?"
+def sensible(s, play):
+    """La pregunta sobre una jugada. Todas las palabras que lee Jev en el partido están aquí, en situation() y en las descripciones."""
+    good, bad = (("It keeps the attack alive or creates a chance", "It wastes the attack or hands the ball to the rival") if s["ours"]
+                 else ("It stops the attack or wins the ball", "It leaves the rival a free way to the goal"))
+    return {"type": "noul", "instructions": {"play": play, "question": "Would a good footballer choose `play` in this situation?"}, "criteria": {"true": good, "false": bad}}
 
+
+class JevPicks:
+    """La forma anterior, para comparar: una sola pregunta que elige la jugada."""
+
+    def __init__(self):
+        self.jev = Jev()
+        self.summary = self.jev.summary
+
+    def __call__(self, s, opts, past=()):
+        names = list(opts)
+        random.shuffle(names)  # el orden de las opciones puede inclinarlo
+        ask = "Which play gives my team the best chance to " + ("score while not losing the ball cheaply?" if s["ours"] else "win the ball back without conceding a goal?")
+        got = self.jev.ask(situation(s, past), {"play": {"type": "choice", "instructions": ask, "criteria": {n: opts[n][0] for n in names}}})
+        return got["play"]["choice"] if got else None
+
+
+class Jev:
     def __init__(self, model="jev-1.16.0", host="api.typesafe.ai"):
         self.key = KEY.read_text().strip() if KEY.exists() else ""
         if not self.key:
@@ -165,11 +322,9 @@ class Jev:
         self.tls = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)  # el Python de python.org viene sin certificados
         self.tokens, self.times, self.errors, self.wait = 0, [], 0, 0.0
 
-    def __call__(self, s, opts):
-        names = list(opts)
-        random.shuffle(names)  # el orden de las opciones puede inclinarlo
-        body = json.dumps({"model": self.model, "state": situation(s), "questions": {
-            "play": {"type": "choice", "instructions": self.ASK, "criteria": {n: opts[n][0] for n in names}}}})
+    def ask(self, state, questions):
+        """Las respuestas por pregunta, o {} si no hubo: un fallo nunca se toma como un no."""
+        body = json.dumps({"model": self.model, "state": state, "questions": questions})
         began = time.time()
         try:
             self.http = self.http or http.client.HTTPSConnection(self.host, timeout=2, context=self.tls)
@@ -187,14 +342,25 @@ class Jev:
                 self.tokens += answer["usage"]["input_tokens"]
                 self.times.append(time.time() - began)
                 self.wait = 0.0
-                return answer["answers"]["play"]["choice"]
+                return answer["answers"]
         except (OSError, http.client.HTTPException, ValueError, KeyError) as e:
             print("jev:", type(e).__name__, e, file=sys.stderr)
             self.errors += 1
             self.http = None
             self.wait = min(5.0, self.wait * 2 or .25)
         time.sleep(self.wait)
-        return None  # mientras tanto deciden las reglas
+        return {}
+
+    def __call__(self, s, opts, past=()):
+        """Un juicio por jugada; el código los suma a lo que calculó. None: deciden las reglas."""
+        got = self.ask(situation(s, past), {n: sensible(s, o[0]) for n, o in opts.items()})
+        top = max(o[1] for o in opts.values()) or 1
+        return max(got, key=lambda n: got[n]["noul"] + .5 * opts[n][1] / top) if got else None
+
+    def summary(self):
+        t = sorted(self.times)
+        out = {"respuestas": len(t), "errores": self.errors, "tokens": self.tokens}
+        return dict(out, mediana_ms=round(1000 * t[len(t) // 2]), peor_ms=round(1000 * t[-1])) if t else out
 
 
 def steer(frm, to, side):
@@ -208,7 +374,8 @@ def steer(frm, to, side):
 class Player:
     def __init__(self, live, pad, brain, slot=0):
         self.live, self.pad, self.brain, self.slot = Live(live), str(pad), brain, slot
-        self.pick, self.seen, self.stop, self.count, self.own = None, None, False, {}, 0
+        self.pick, self.seen, self.stop, self.own = None, None, False, 0
+        self.results, self.past, self.open = {}, [], None  # jugada -> [veces, siguió siendo nuestra]; las últimas en palabras; la que falta juzgar
 
     def press(self, mask, hold=0.0):
         with open(self.pad + ".tmp", "w") as f:
@@ -219,65 +386,83 @@ class Player:
     def think(self):
         while not self.stop:
             s, began = self.seen, time.time()
-            if s is None or s["dead"]:
+            if s is None or (s["dead"] and self.pick):
                 time.sleep(.02)
                 continue
             opts = options(s)
-            name = next(iter(opts)) if len(opts) == 1 else self.brain(s, opts)  # con una sola opción no se pregunta
-            if name in opts:
-                self.count[name] = self.count.get(name, 0) + 1
-                self.pick = (name, s["have"], time.time())
+            name = next(iter(opts)) if len(opts) == 1 else self.brain(s, opts, self.past)  # con una sola opción no se pregunta
+            if name in opts and not self.stop:
+                self.pick = (name, self.kind(s), time.time())
             time.sleep(max(0.0, .1 - (time.time() - began)))
+
+    @staticmethod
+    def kind(s):
+        return s["dead"], s["hands"], s["have"], s["ours"]
+
+    def judge(self, s):
+        """Cómo terminó la última jugada: dos segundos después, ¿la pelota es nuestra?"""
+        if self.open and time.time() - self.open[1] > 2.0:
+            name, _, x, goals = self.open
+            good = s["ours"] or s["score"][0] > goals
+            n = self.results.setdefault(name, [0, 0])
+            n[0], n[1] = n[0] + 1, n[1] + good
+            what = "scored a goal" if s["score"][0] > goals else "lost the ball" if not s["ours"] else "moved us forward" if s["ball"][0] > x + 8 else "kept the ball"
+            self.past = (self.past + [f"{name}: {what}"])[-4:]
+            self.open = None
 
     def play(self, seconds):
         threading.Thread(target=self.think, daemon=True).start()
-        end, n, ours, forward = time.time() + seconds, 0, 0, 0
+        end, n, ours, forward, score, half = time.time() + seconds, 0, 0, 0, None, None
         try:
             while time.time() < end:
-                s = self.seen = scene(self.live.read()[1], self.slot)
-                if s is None or s["dead"]:  # saque, repetición o entretiempo
-                    self.pick = None
-                    self.press(random.choice((CRO, CRO, START)) if s is None else CRO | steer(s["pos"], (GOAL, 0), s["side"]), .12)
+                mem = self.live.read()[1]
+                s = self.seen = scene(mem, self.slot)
+                if s is None:  # entrada, repetición o entretiempo; START solo fuera del juego: dentro sería una pausa
+                    self.pick = self.open = None
+                    self.press(0 if playing(mem) else START if paused(mem) else random.choice((CRO, CRO, START)), .12)
                     self.press(0, .3)
                     continue
-                n, ours, forward = n + 1, ours + s["ours"], forward + (s["ball"][0] > 0)
+                score, half = s["score"], s["half"]
+                self.judge(s)
                 opts, pick = options(s), self.pick
-                fresh = pick and pick[1] == s["have"] and time.time() - pick[2] < 1.0 and pick[0] in opts
-                self.own += not fresh
-                kind, target, button, *hold = opts[pick[0] if fresh else rules(s, opts)][2]
-                way = steer(s["pos"], target, s["side"])
+                fresh = pick and pick[1] == self.kind(s) and time.time() - pick[2] < 1.0 and pick[0] in opts
+                if not s["dead"]:
+                    n, ours, forward, self.own = n + 1, ours + s["ours"], forward + (s["ball"][0] > 0), self.own + (not fresh)
+                kind, target, what = opts[pick[0] if fresh else rules(s, opts)][2]
+                way = target if kind == "side" else steer(s["pos"], target, s["side"])
                 if kind == "run":
-                    self.press(way | button, .033)
+                    self.press(way | what, .033)
                 elif fresh:
-                    self.press(way, .034)
-                    self.press(way | button, hold[0])
+                    if s["ours"] and not self.open:
+                        self.open = (pick[0], time.time(), s["ball"][0], s["score"][0])
+                    for button, hold in what:
+                        self.press(way | button, hold)
+                    self.press(0 if s["dead"] else way, .5 if s["dead"] else .2)
                     self.pick = None
-                    self.press(way, .25)
                 else:
-                    self.press(way, .033)
+                    self.press(way if not s["dead"] else 0, .033)
+                    if s["dead"] and pick and time.time() - pick[2] > 1.0:
+                        self.pick = None
         finally:
             self.stop = True
             self.press(0)
         n = max(1, n)
-        return {"posesion_%": round(100 * ours / n), "balon_en_campo_rival_%": round(100 * forward / n), "sin_decision_%": round(100 * self.own / n),
-                "decisiones": self.count}
+        return {"marcador": score, "tiempo": half, "posesion_%": round(100 * ours / n), "balon_en_campo_rival_%": round(100 * forward / n),
+                "sin_decision_%": round(100 * self.own / n), "jugadas[veces,conservada]": dict(sorted(self.results.items(), key=lambda r: -r[1][0]))}
 
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--live", required=True)
     a.add_argument("--pad", required=True)
-    a.add_argument("--cerebro", choices=("reglas", "azar", "jev"), default="reglas")
+    a.add_argument("--cerebro", choices=("reglas", "azar", "jev", "jev_elige"), default="reglas")
     a.add_argument("--mando", type=int, default=0)
     a.add_argument("--segundos", type=float, default=60)
     args = a.parse_args()
-    brain = Jev() if args.cerebro == "jev" else rules if args.cerebro == "reglas" else chance
+    brain = {"jev": Jev, "jev_elige": JevPicks, "reglas": lambda: rules, "azar": lambda: chance}[args.cerebro]()
     out = Player(args.live, args.pad, brain, args.mando).play(args.segundos)
-    if args.cerebro == "jev":
-        t = sorted(brain.times)
-        out["jev"] = {"respuestas": len(t), "errores": brain.errors, "tokens": brain.tokens}
-        if t:
-            out["jev"].update(mediana_ms=round(1000 * t[len(t) // 2]), peor_ms=round(1000 * t[-1]))
+    if args.cerebro.startswith("jev"):
+        out["jev"] = brain.summary()
     print(json.dumps(out, ensure_ascii=False))
 
 

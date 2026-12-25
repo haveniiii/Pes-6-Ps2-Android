@@ -1,0 +1,45 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+from pes6_menu import CRO, START, TRI, Screen, decide  # noqa: E402
+
+DUMP = '''lista  capa=99 clave=-1 arg=1da4240 x[24,148] y[84,108] v=36
+    tex=2007d685:dd30b320 rgba=7d696e6b x[24.5,30.5] y[83.5,89.5] v=4
+-- envio
+lista  capa=99 clave=-1 arg=1da7560 x[11,153] y[107,147] v=36
+    tex=2007d685:dd30b320 rgba=41808080 x[11.1,23.1] y[106.6,118.6] v=4
+    tex=2007d685:dd30b320 rgba=41808080 x[140.9,152.9] y[106.6,118.6] v=4
+texto  capa=99 clave=-1 arg=1da4e30 x[34,116] y[88,104] v=28 "New Game"
+texto  capa=99 clave=-1 arg=1da6d20 x[28,108] y[118,134] v=32 "Load Data"
+@ texto arg=1da4e30 x[34,116] y[88,104] dx=-159 al=0
+-- envio
+texto  capa=0 clave=525 arg=1da8280 x[18,220] y[420,436] v=88 "Continue with saved data."
+texto  capa=0 clave=475 arg=1daeba0 x[22,146] y[42,62] v=40 "MODE SELECT"
+-- envio
+'''
+
+
+def test_reads_title_options_help_and_cursor():
+    s = Screen(DUMP)
+    assert (s.title, list(s.options), s.marked, s.help) == ("MODE SELECT", ["New Game", "Load Data"], "Load Data", "Continue with saved data.")
+
+
+def test_empty_screen():
+    s = Screen("-- envio\n")
+    assert (s.title, s.options, s.marked) == ("", {}, "") and s == Screen("")
+
+
+def judged(item=None, **p):
+    got = {k: {"noul": v} for k, v in p.items()}
+    return dict(got, item={"probabilities": item}) if item else got
+
+
+def test_decisions():
+    menu = {"New Game": .9, "Load Data": .1}
+    assert decide(judged(menu, done=.9, lost=.9, fits=.9), set()) == ("done",)
+    assert decide(judged(menu, done=.1, lost=.1, fits=.9), set()) == ("item", "New Game")
+    assert decide(judged(menu, done=.1, lost=.1, fits=.9), {("item", "New Game")}) == ("item", "Load Data")
+    assert decide(judged(menu, done=.1, lost=.9, fits=.9), set()) == ("key", TRI)
+    assert decide(judged(menu, done=.1, lost=.1, fits=.9, notice=.8), set()) == ("key", CRO)
+    assert decide(judged(done=.1, lost=.1), {("key", CRO)}) == ("key", START)

@@ -1,3 +1,4 @@
+import json
 import struct
 import sys
 from pathlib import Path
@@ -32,25 +33,54 @@ def memory(pos, ball, carrier, team=0, me=9, flip=1):
 
 def test_both_directions_look_the_same():
     s = [a.scene(memory(BASE, (40, 0), 9, flip=f)) for f in (1, -1)]
-    assert s[0]["pos"] == s[1]["pos"] == (40, 0) and s[0]["have"] and s[0]["ours"]
+    assert all(a.dist(x["pos"], (40, 0)) < .001 for x in s) and s[0]["have"] and s[0]["ours"]
     assert a.steer((0, 0), (10, 0), s[0]["side"]) == a.RIGHT and a.steer((0, 0), (10, 0), s[1]["side"]) == a.LEFT
     assert a.steer((0, 0), (0, 10), 1) == a.DOWN and a.steer((0, 0), (0, 0), 1) == 0
 
 
 def test_shoots_when_clear_and_close():
     o = a.options(a.scene(memory(BASE, (40, 0), 9)))
-    assert a.rules(None, o) == "shoot" and "very close" in o["shoot"][0] and o["shoot"][2][2] == a.SQU
+    assert a.rules(None, o) == "shoot" and "very close" in o["shoot"][0] and a.SQU in [b for b, _ in o["shoot"][2][2]]
 
 
 def test_second_team_defends():
     s = a.scene(memory({1: (50, 0), 12: (-50, 0), 20: (-20, 0), 9: (-22, 0)}, (-22, 0), 9, team=1, me=20))
-    assert not s["have"] and not s["ours"] and set(a.options(s)) == {"tackle", "contain", "double_team"}
+    assert not s["have"] and not s["ours"] and {"press", "contain", "double_team", "slide"} <= set(a.options(s))
 
 
 def test_no_play_outside_the_match():
     m = bytearray(memory(BASE, (0, 0), 9))
     m[-16:-14] = b"\x04\x0c"
     assert a.scene(bytes(m)) is None
+
+
+def test_no_pass_to_an_offside_teammate():
+    s = a.scene(memory({**BASE, 1: (-50, 0), 12: (50, 0), 10: (47, 5), 9: (20, 0), 11: (24, 8), 13: (30, 3), 14: (31, -9), 15: (28, 20)}, (20, 0), 9))
+    feet, _ = a.passes(s)
+    assert 11 in [p[1] for p in feet] and 10 not in [p[1] for p in feet]
+
+
+def test_context_is_words_only():
+    m = memory(BASE, (40, 0), 9)
+    at = sum(n for b, n in a.ZONES if b < a.MATCH)
+    m = bytearray(m)
+    m[at + 0x591EF8 - a.MATCH:at + 0x591EFA - a.MATCH] = b"\x01\x02"
+    m[at + 0x591DCD - a.MATCH] = 1
+    s = a.scene(bytes(m))
+    c = a.situation(s, ["pass_a: lost the ball"])
+    assert s["score"] == (1, 2) and "losing by one" in c["score"] and "about to end" in c["time"] and c["my_last_plays"]
+    assert not any(ch.isdigit() for ch in json.dumps(c))
+
+
+def test_every_situation_has_a_play():
+    for carrier in (9, 10, 13, 255):
+        for dead in range(9):
+            for hands in (0, 1):
+                s = a.scene(memory(BASE, (40, 20), carrier))
+                for ours in (True, False):
+                    s.update(dead=dead, hands=hands, ours=ours)
+                    for text, score, (kind, _, what) in a.options(s).values():
+                        assert text and kind in ("run", "do", "side") and (isinstance(what, int) if kind == "run" else all(h < 1 for _, h in what))
 
 
 def test_blocked_lane():

@@ -174,7 +174,12 @@ void dump(const uint8_t *ram, uint32_t end) {
             if (reg == 0x40u) std::fprintf(g_dump, " scissor[%u,%u %u,%u]", rd(ram, a) & 0x7FFu, (rd(ram, a) >> 16) & 0x7FFu,
                                            rd(ram, a + 4u) & 0x7FFu, (rd(ram, a + 4u) >> 16) & 0x7FFu);
         });
-        if (o.fn == 0x1DEA50u) std::fprintf(g_dump, " \"%.60s\"", reinterpret_cast<const char *>(ram + (rd(ram, o.arg + 0x18u) & kRamMask)));
+        if (o.fn == 0x1DEA50u) {  // en una línea: lo lee tools/pes6_menu.py
+            const char *text = reinterpret_cast<const char *>(ram + (rd(ram, o.arg + 0x18u) & kRamMask));
+            std::string s(text, ::strnlen(text, 600));
+            std::replace_if(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20u; }, ' ');
+            std::fprintf(g_dump, " \"%s\"", s.c_str());
+        }
         if (o.fn == 0x1D8750u) std::fprintf(g_dump, " banco=%08x pos=%.0f,%.0f", rd(ram, rd(ram, o.arg)), rdf(ram, o.arg + 0x70u), rdf(ram, o.arg + 0x74u));
         std::fputc('\n', g_dump);
         // una línea por tira: textura, color y caja
