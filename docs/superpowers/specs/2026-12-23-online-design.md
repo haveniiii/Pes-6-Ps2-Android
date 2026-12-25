@@ -204,6 +204,9 @@ Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben en
 - Salir del partido (Quit Match) desde la pausa lo corta para los dos: el rival ve que se perdió la conexión.
 - A los 70 s se cierra sola con botones del propio juego (`recomp/overrides/pes6_online_pause.h`); si algo no responde en 15 s más, el
   jugador se da por terminado igual. El tiempo se cuenta en turnos. En repeticiones y escenas START sigue siendo del juego.
+  Mientras se prepara un saque (`{4, 10}`, `{4, 13}`) queda pedida y en la tanda de penales (`{4, 5}`) no hace nada: ahí START abría la pausa
+  original, compartida y sin límite (visto el 25/12).
+- "Play again" en el menú del final juega otro partido sin descargar `game.ovl`: las 3 pausas se renuevan en la entrada al estadio (escena 9).
 - **Sin causa encontrada:** el 2026-12-24 un partido Mac-teléfono se separó una vez al volver de una pausa. No se repitió en unas 105 pausas sin
   la corrección (59 contra el teléfono). Desde entonces se reponen también las variables de cámara y pantalla ancha (`onAside`), y si vuelve a
   pasar el registro trae `[net] pausa guardada` y los últimos 128 turnos (`[paso]`): el primero distinto entre los dos equipos es el punto.

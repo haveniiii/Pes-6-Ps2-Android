@@ -28,11 +28,11 @@ struct Menu {  // el menú de pausa de un equipo, a solas
 int main() {
     P p;
     P::Game g;
-    g.playing = true;
-    const auto step = [&](uint16_t a, uint16_t b) { uint16_t pad[2] = {a, b}; const bool r = p.step(g, pad); assert(!g.playing || !((pad[0] | pad[1]) & P::kStart)); return r; };
-    g.playing = false;
+    g.playing = true, g.scene = false;
+    const auto step = [&](uint16_t a, uint16_t b) { uint16_t pad[2] = {a, b}; const bool r = p.step(g, pad); assert(g.scene || !((pad[0] | pad[1]) & P::kStart)); return r; };
+    g.playing = false, g.scene = true;
     step(0, P::kStart), step(0, 0);  // salta la presentación y se pasa por un toque
-    g.playing = true;
+    g.playing = true, g.scene = false;
     step(0, P::kStart);
     assert(p.asked() == -1);
     for (int i = 0; i < 120; ++i) step(0, 0);
@@ -71,6 +71,16 @@ int main() {
     assert(!step(0, P::kStart) && p.left(1) == 0 && p.denied(1) && p.left(0) == 3);
 
     uint16_t pad[2] = {P::kStart, 0};  // en una repetición START sigue siendo del juego
-    g.playing = false;
+    g.playing = false, g.scene = true;
     assert(!p.step(g, pad) && pad[0] == P::kStart);
+
+    p = P(), g = P::Game();
+    g.scene = false, g.dead = true;  // el balón salió y se prepara el saque: START queda pedido, no llega al juego ni abre todavía
+    for (int i = 0; i < 120; ++i) step(0, 0);
+    assert(!step(P::kStart, 0) && p.asked() == 0 && p.left(0) == 3);
+    g.playing = true;
+    assert(step(0, 0) && p.left(0) == 2);
+    p.back(), step(0, 0);
+    g.playing = false, g.shootout = true;
+    assert(!step(P::kStart, 0) && p.asked() == -1);
 }

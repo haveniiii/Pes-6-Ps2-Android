@@ -16,6 +16,8 @@ public:
 
     struct Game {
         bool playing = false;    // en la cancha: ni repetición ni escena
+        bool scene = true;       // repetición, festejo o fuera del partido: START es del juego
+        bool shootout = false;   // tanda de penales: no hay pausa
         bool dead = false;       // balón parado
         bool paused = false;
         bool formation = false;  // "Formation Settings" abierta
@@ -28,18 +30,19 @@ public:
     // Partido normal, un turno: START no llega al juego, solo pide. true = la pausa toma efecto ahora.
     bool step(const Game &g, uint16_t (&pad)[2]) {
         ++m_now;
-        if (!g.playing) m_scene = m_now;
+        if (g.scene) m_scene = m_now;
+        if (g.shootout) m_who = -1;
         const uint16_t raw[2] = {pad[0], pad[1]};
         bool opens = false;
-        if (g.playing) {  // en la repetición o la escena START es del juego
+        if (!g.scene) {  // también mientras se prepara un saque: ahí START abría la pausa original, compartida y sin límite
             for (int i = 0; i < 2; ++i) {
-                if ((raw[i] & kStart) && !(m_last[i] & kStart) && m_who < 0 && m_now - m_scene > kSettle) {
+                if ((raw[i] & kStart) && !(m_last[i] & kStart) && m_who < 0 && !g.shootout && m_now - m_scene > kSettle) {
                     if (m_left[i] > 0) m_who = i;
                     else m_denied[i] = m_now;
                 }
                 pad[i] = static_cast<uint16_t>(raw[i] & ~kStart);
             }
-            if (m_who >= 0 && g.dead && !m_open) {
+            if (m_who >= 0 && g.playing && g.dead && !m_open) {
                 m_open = opens = true;
                 --m_left[m_who];
                 m_seen = false;

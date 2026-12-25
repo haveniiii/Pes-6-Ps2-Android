@@ -36,7 +36,7 @@ namespace pes6::online {
 namespace {
 
 // Sube con cada cambio que mueva el partido: dos versiones distintas se separarían.
-constexpr const char *kVersion = "pes6-ps2-8";
+constexpr const char *kVersion = "pes6-ps2-9";
 std::vector<std::string> g_args;
 
 constexpr uint16_t X = 0x4000u, Down = 0x0040u, Right = 0x0020u;
@@ -62,6 +62,8 @@ MatchPause::Game look() {
     std::memcpy(&sub, g_ram + 0x3AE9D0u, 4);
     MatchPause::Game g;
     g.playing = flow[0] == 4u && (flow[1] == 1u || flow[1] == 14u);  // 14: se prepara la reanudación, como un saque de arco
+    g.scene = flow[0] != 4u || flow[1] == 12u;
+    g.shootout = flow[0] == 4u && flow[1] == 5u;
     g.dead = g_ram[0x591F24u] != 0u;
     g.paused = g_ram[0x591DB5u] == 1u;
     g.formation = g_ram[0x3EA4ECu] == 4u;
@@ -75,7 +77,8 @@ void pauseRule(ps2x::net::PadInput (&pads)[2], uint64_t vblank, PS2Runtime &) {
     uint32_t overlay = 0;
     if (g_ram) std::memcpy(&overlay, g_ram + 0x930004u, 4);
     const int me = ps2x::net::side(), t = ps2x::net::asideTurns();
-    if (overlay != 17u) {  // sin game.ovl no hay cancha: el próximo partido empieza con todas las pausas
+    // Sin game.ovl no hay cancha. La entrada al estadio (escena 9) es otro partido: la revancha no descarga game.ovl.
+    if (overlay != 17u || g_ram[0x510FD0u] == 9u) {
         if (t < 0) g_pause.reset();
         ps2x::net::setNote(0u);
         return;
