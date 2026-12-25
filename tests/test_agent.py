@@ -34,8 +34,8 @@ def memory(pos, ball, carrier, team=0, me=9, flip=1):
 def test_both_directions_look_the_same():
     s = [a.scene(memory(BASE, (40, 0), 9, flip=f)) for f in (1, -1)]
     assert all(a.dist(x["pos"], (40, 0)) < .001 for x in s) and s[0]["have"] and s[0]["ours"]
-    assert a.steer((0, 0), (10, 0), s[0]["side"]) == a.RIGHT and a.steer((0, 0), (10, 0), s[1]["side"]) == a.LEFT
-    assert a.steer((0, 0), (0, 10), 1) == a.DOWN and a.steer((0, 0), (0, 0), 1) == 0
+    assert a.steer((0, 0), (10, 0), s[0]["side"]) == a.STICK and a.steer((0, 0), (10, 0), s[1]["side"]) == a.STICK | 128 << 24
+    assert a.steer((0, 0), (0, 10), 1) == a.STICK | 64 << 24 and a.steer((0, 0), (0, 0), 1) == 0
 
 
 def test_shoots_when_clear_and_close():
@@ -81,7 +81,7 @@ def test_every_situation_has_a_play():
                 for ours in (True, False):
                     s.update(dead=dead, hands=hands, ours=ours)
                     for text, score, (kind, _, what) in a.options(s).values():
-                        assert text and kind in ("run", "do", "side") and (isinstance(what, int) if kind == "run" else all(h < 1 for _, h in what))
+                        assert text and kind in ("run", "do", "side", "aim") and (isinstance(what, int) if kind == "run" else all(h < 1 for _, h in what))
 
 
 def test_blocked_lane():
@@ -92,3 +92,8 @@ def test_after_half_time_my_team_uses_the_other_block():
     s = a.scene(memory({1: (50, 0), 12: (-50, 0), 20: (30, 0)}, (30, 0), 20, team=0, me=20, flip=-1))
     assert s["keeper"] == 12 and s["their_keeper"] == 1 and s["have"]
     assert a.dist(s["pos"], (30, 0)) < .001 and 9 in s["rivals"] and 21 in s["mates"]
+
+
+def test_shots_go_to_the_corner_away_from_the_keeper():
+    kind, corner, _ = a.options(a.scene(memory({**BASE, 12: (50, 2)}, (40, 0), 9)))["shoot"][2]
+    assert kind == "aim" and corner == -1
