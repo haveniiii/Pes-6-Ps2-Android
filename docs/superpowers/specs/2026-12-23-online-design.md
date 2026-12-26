@@ -207,8 +207,11 @@ Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben en
   Mientras se prepara un saque (`{4, 10}`, `{4, 13}`) queda pedida y en la tanda de penales (`{4, 5}`) no hace nada: ahí START abría la pausa
   original, compartida y sin límite (visto el 25/12).
 - "Play again" en el menú del final juega otro partido sin descargar `game.ovl`: las 3 pausas se renuevan en la entrada al estadio (escena 9).
-- **Sin causa encontrada:** el 2026-12-24 un partido Mac-teléfono se separó una vez al volver de una pausa. No se repitió en unas 105 pausas sin
+- **Causa probable, no demostrada:** el 2026-12-24 un partido Mac-teléfono se separó una vez al volver de una pausa. No se repitió en unas 105 pausas sin
   la corrección (59 contra el teléfono). Desde entonces se reponen también las variables de cámara y pantalla ancha (`onAside`), y si vuelve a
   pasar el registro trae `[net] pausa guardada` y los últimos 128 turnos (`[paso]`): el primero distinto entre los dos equipos es el punto.
+  Alterar esos datos de cámara en un solo lado reproduce la separación. Con la corrección, el 25/12 terminaron 20 partidos completos entre dos
+  copias en el Mac (`tools/online_soak.py`, los 18 últimos en una sola tanda sin fallas): 6 pausas o más por partido y la memoria igual en todas
+  las comparaciones. Falta repetirlo entre teléfonos y por redes distintas.
 - START no pide pausa en los 90 cuadros siguientes a una escena: ahí era para saltarla.
 - En Android hay un icono pequeño: arriba mientras está pedida; abajo, con los segundos y las que quedan, mientras dura o mientras se espera al rival. En el Mac solo queda en el registro.
