@@ -46,6 +46,9 @@ class CppTest(unittest.TestCase):
     def test_libm(self):
         self._run("test_libm.cpp", std="c++20")
 
+    def test_cadence(self):
+        self._run("test_cadence.cpp")
+
     def test_lockstep(self):
         self._run("test_lockstep.cpp")
 

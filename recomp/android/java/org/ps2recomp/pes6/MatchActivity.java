@@ -1,5 +1,6 @@
 package org.ps2recomp.pes6;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
@@ -77,6 +78,8 @@ public class MatchActivity extends Pes6Activity {
     /** pes6_online_match.cpp: terminó el partido; vuelve al juego que quedó en pausa. */
     public void endMatch() {
         runOnUiThread(() -> {
+            // El juego vive en otra tarea: si se salió a otra app durante el partido, al cerrar esta quedaría el inicio del teléfono.
+            if (hasWindowFocus()) startActivity(new Intent(this, Pes6Activity.class));
             finish();
             // El proceso se cierra cuando la pantalla ya no es suya: si muere antes, Android la vuelve a abrir.
             handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 700);

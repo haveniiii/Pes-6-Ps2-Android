@@ -360,16 +360,17 @@ public class Pes6Activity extends SDLActivity {
         // (Normal / Lejana / Muy lejana, docs/camara.md) y se guarda en layout.txt ("cam n").
         private static final String[] ED_BTN = {"-", "+", "RESTABLECER", "CAMARA", "BORDE", "LISTO"};
         private static final String[] CAM_NAME = {"CAMARA NORMAL", "CAMARA LEJANA", "CAMARA MUY LEJANA"};
-        private static final float[] ED_X = {0.04f, 0.11f, 0.23f, 0.45f, 0.70f, 0.90f}, ED_W = {0.035f, 0.035f, 0.10f, 0.13f, 0.13f, 0.07f};
+        private static final float[] ED_X = {0.135f, 0.20f, 0.30f, 0.49f, 0.70f, 0.86f}, ED_W = {0.035f, 0.035f, 0.10f, 0.115f, 0.115f, 0.07f};
+        private static final float ED_Y = 0.15f;  // bajo el marcador, SELECT y START
         // Segunda fila: el permiso de los registros (Registros.java). No en el partido online: el aviso lo taparía.
-        private static final float REG_X = 0.45f, REG_Y = 0.19f, REG_W = 0.12f;
+        private static final float REG_X = 0.49f, REG_Y = 0.25f, REG_W = 0.12f;
         private final boolean online = getContext() instanceof MatchActivity;
         private int cam = 0;
         private boolean edgeRun = true;
         private int edHit(float x, float y) {
             final float h = getHeight(), w = getWidth();
             if (!online && Math.abs(y - REG_Y * h) < 0.045f * h && Math.abs(x - REG_X * w) < REG_W * h * 1.6f) return ED_BTN.length;
-            if (Math.abs(y - 0.09f * h) > 0.05f * h) return -1;
+            if (Math.abs(y - ED_Y * h) > 0.05f * h) return -1;
             for (int i = 0; i < ED_BTN.length; i++)
                 if (Math.abs(x - ED_X[i] * w) < ED_W[i] * h * 1.6f + 0.01f * h) return i;
             return -1;
@@ -393,17 +394,17 @@ public class Pes6Activity extends SDLActivity {
         public boolean onTouchEvent(MotionEvent e) {
             final int a = e.getActionMasked(), i = e.getActionIndex();
             if (!editing) {   // fuera del editor solo se toma la rueda; lo demas baja a SDL
-                if (a == MotionEvent.ACTION_DOWN && !video) {
-                    final float dx = e.getX() - gearX(), dy = e.getY() - gearY();
-                    if (dx * dx + dy * dy < 1.8f * gearR() * 1.8f * gearR()) {
-                        editing = true;
-                        sel = -1;
-                        buzz(40);
-                        pintar();
-                        return true;
-                    }
+                final float dx = e.getX() - gearX(), dy = e.getY() - gearY();
+                final boolean gear = dx * dx + dy * dy < 1.8f * gearR() * 1.8f * gearR();
+                if (a == MotionEvent.ACTION_DOWN) return gear && !video;
+                // al soltar: bajar el panel del telefono desde ahi abria el editor en pleno partido
+                if (a == MotionEvent.ACTION_UP && gear && !video) {
+                    editing = true;
+                    sel = -1;
+                    buzz(40);
+                    pintar();
                 }
-                return false;
+                return true;
             }
             final float x = e.getX(i), y = e.getY(i);
             if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
@@ -725,7 +726,7 @@ public class Pes6Activity extends SDLActivity {
             final float h = getHeight(), w = getWidth();
             for (int i = 0; i < ED_BTN.length + (online ? 0 : 1); i++) {
                 final boolean reg = i == ED_BTN.length;
-                final float hw = (reg ? REG_W : ED_W[i]) * h * 1.6f, hh = 0.035f * h, x = (reg ? REG_X : ED_X[i]) * w, y = (reg ? REG_Y : 0.09f) * h;
+                final float hw = (reg ? REG_W : ED_W[i]) * h * 1.6f, hh = 0.035f * h, x = (reg ? REG_X : ED_X[i]) * w, y = (reg ? REG_Y : ED_Y) * h;
                 p.setShader(null);
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(argb(0.62f, 0.030f, 0.070f, 0.072f));

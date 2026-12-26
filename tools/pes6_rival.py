@@ -99,12 +99,23 @@ class Over(Exception):
     pass
 
 
+def penalty(player):
+    """Un paso de la tanda. Antes sale la lista de pateadores: triángulo suelta al elegido, otro va a "Exit" y X sale y empieza.
+    Un X de más vuelve a entrar, y con una dirección no sale; por eso las direcciones, al patear, empiezan después."""
+    player.kick += 1
+    button = (agent.TRI, agent.TRI, agent.CRO, 0)[player.kick % 4]
+    if player.kick > 20:
+        button = agent.CRO | agent.random.choice((0, agent.LEFT, agent.RIGHT))
+    player.press(button, agent.random.choice((.08, .08, .7)) if player.kick > 20 else .1)  # solo con toques cortos entran todos y no termina
+    player.press(0, .4)
+
+
 class Rival(agent.Player):
     """Fuera del juego solo elige su equipo, contesta la pausa y patea penales: lo demás lo maneja la persona."""
 
     def __init__(self, folder, side, proc, log, brain):
         super().__init__(folder / "live", folder / "pad", brain, side)
-        self.proc, self.log, self.tapped = proc, log, 0
+        self.proc, self.log, self.tapped, self.kick = proc, log, 0, 0
 
     def press(self, mask, hold=0.0):
         if self.proc.poll() is not None:  # la memoria publicada queda como estaba: sin esto jugaría para siempre
@@ -124,7 +135,7 @@ class Rival(agent.Player):
         if flow == b"\x04\x0e":  # saque de arco propio: no sigue hasta que alguien lo patea
             button, every = agent.CRO, 1
         elif flow == b"\x04\x05":  # penales
-            button, every = agent.CRO | agent.random.choice((0, agent.LEFT, agent.RIGHT)), 1
+            return penalty(self)
         else:
             button, every = self.button(), 2
         if button and time.time() - self.tapped > every:
