@@ -1,6 +1,6 @@
 # Textos en HD
 
-Las letras del juego se dibujan a 4x en el mismo lugar y con el mismo tamaño que las del disco.
+Las letras del juego se dibujan a 2x en el mismo lugar y con el mismo tamaño que las del disco.
 
 > Mod PES6 HD Text Original creado por PityCharly.
 
@@ -18,7 +18,7 @@ atribución obligatoria; basada en Roboto, Apache 2.0). Las licencias están en 
    `pes6_hdtext_hook.cpp` lee en ese momento qué letra es y dónde quedó. No escribe en la memoria del juego, porque en red
    debe ser igual en todos los equipos.
 2. Cuando el renderizador Vulkan decodifica una página de 16 colores, `pes6_hdtext.cpp` la reconoce por su contenido y
-   entrega una versión de 512x512.
+   entrega una versión de 256x256.
 3. Los menús (fuente `wkm`) usan la letra del mod, ajustada a la caja de tinta de la del disco: las de PS2 son cerca de
    un 35 % más grandes que las de PC. Las demás fuentes se suavizan a partir de su propio dibujo.
 
@@ -38,3 +38,7 @@ Las direcciones y el formato de las fuentes vienen de [kilnan/pes6-recomp](https
 - **Vistos en el Mac:** los teclados de acentos y símbolos de la edición (comparados con y sin HD), la edición de un jugador, la Liga Máster hasta
   la primera semana, la pausa y los cambios.
 - **Sin probar:** ASan no llegó a terminar.
+- **Costo durante el juego (Mac, 45 s):** el HD rehace 21 páginas de 1945 texturas; sin HD, en otra jugada, fueron 3373 texturas. Los tirones
+  de los goles y repeticiones vienen de las texturas de la escena. `PS2X_VK_STATS=1` imprime `[hd] pages N, us N` por cada 60 cuadros.
+- **Por qué 2x y no 4x:** el juego se dibuja a 2x y la GPU acababa usando el nivel de 256. A la vista queda igual; recolorear una página baja
+  de 1,20 a 0,21 ms y la textura ocupa cuatro veces menos. Subir `kZoom` y `kHdZoom` juntos si algún día se dibuja a más de 2x.
