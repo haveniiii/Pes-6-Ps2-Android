@@ -26,3 +26,11 @@ El marcador del partido no usa estas fuentes y queda igual. Una página cargada 
 original hasta que el juego vuelve a pintarla.
 
 Las direcciones y el formato de las fuentes vienen de [kilnan/pes6-recomp](https://github.com/kilnan/pes6-recomp) (GPL-3.0).
+
+## Medido el 26-12-2026
+
+- **Online (Mac):** un partido completo con un lado en HD y el otro sin HD: terminó, 6 pausas, 193 comparaciones de memoria, todas iguales.
+- **Teléfono, 2x, misma APK con `PES6_HDTEXT=1` y `0`, con el balón en juego (50 s, empezando con el chip a 40 °C):** 59,5 cuadros/s con HD y
+  58,7 sin HD, lógica a 60 en los dos. Las jugadas no son idénticas: sirve para descartar un costo grande, no para medir décimas.
+- **Elegir equipo:** 60,0 y 60,0. **Formación:** 59,9 con HD y 57,0 sin HD.
+- **Sin probar:** acentos, edición, Liga Master y la pausa en el teléfono; ASan no llegó a terminar.
