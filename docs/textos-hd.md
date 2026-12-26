@@ -33,4 +33,8 @@ Las direcciones y el formato de las fuentes vienen de [kilnan/pes6-recomp](https
 - **Teléfono, 2x, misma APK con `PES6_HDTEXT=1` y `0`, con el balón en juego (50 s, empezando con el chip a 40 °C):** 59,5 cuadros/s con HD y
   58,7 sin HD, lógica a 60 en los dos. Las jugadas no son idénticas: sirve para descartar un costo grande, no para medir décimas.
 - **Elegir equipo:** 60,0 y 60,0. **Formación:** 59,9 con HD y 57,0 sin HD.
-- **Sin probar:** acentos, edición, Liga Master y la pausa en el teléfono; ASan no llegó a terminar.
+- **Bajada vista una vez:** en el saque inicial quieto, con HD, los últimos 5 s cayeron a 50,7. En el Mac, con el juego quieto, el HD no rehace
+  ninguna textura en 40 s (3 rondas con y sin HD a la vez, cuadros parecidos). No parece venir del HD; la causa no se confirmó.
+- **Vistos en el Mac:** los teclados de acentos y símbolos de la edición (comparados con y sin HD), la edición de un jugador, la Liga Máster hasta
+  la primera semana, la pausa y los cambios.
+- **Sin probar:** ASan no llegó a terminar.
