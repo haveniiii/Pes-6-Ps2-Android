@@ -122,7 +122,7 @@ Screen g_shown;
 struct { lobby::Link link; uint32_t session = 0u; std::string rival; bool open = false; int back = 0; } g_match;
 
 std::unique_ptr<lobby::Client> client(const std::string &name, uint16_t localPort, std::string token) {
-    const char *at = std::getenv("PS2X_LOBBY");  // <servidor>:<puerto>
+    const char *at = std::getenv("PS2X_LOBBY");  // <servidor>[,<otro si el nombre no resuelve>]:<puerto>
     const std::string server = at ? at : "";
     const size_t colon = server.rfind(':');
     const int port = colon == std::string::npos ? 0 : std::atoi(server.c_str() + colon + 1);

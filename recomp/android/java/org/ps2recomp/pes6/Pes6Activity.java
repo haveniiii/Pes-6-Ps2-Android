@@ -67,7 +67,7 @@ public class Pes6Activity extends SDLActivity {
     private static native byte[] nativeFlowFont();
 
     /** Servidor de salas (server/salas.py); PS2X_LOBBY en env.txt lo cambia. */
-    private static final String LOBBY = "servidor.example:27710";
+    private static final String LOBBY = "servidor.example,203.0.113.10:27710";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

@@ -180,7 +180,10 @@ struct Client::Impl {
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
         sockaddr_in a{};
-        if (::getaddrinfo(host.c_str(), nullptr, &hints, &r) != 0 || !r) return;
+        for (const std::string &h : split(host, ','))  // hay redes móviles cuyo DNS no resuelve el dominio: después del nombre va la IP
+            if (::getaddrinfo(h.c_str(), nullptr, &hints, &r) == 0 && r) break;
+            else r = nullptr;
+        if (!r) return;
         std::memcpy(&a, r->ai_addr, sizeof(a));
         ::freeaddrinfo(r);
         a.sin_port = htons(port);
