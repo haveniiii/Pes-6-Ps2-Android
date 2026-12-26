@@ -114,6 +114,27 @@ class ModsTest(unittest.TestCase):
         self.run_mod()
         self.assertTrue(self.read(self.card() / SAVE) == self.plain(self.new))
 
+    def test_without_a_save_uses_the_blank_one_from_the_zip(self):
+        blank = self.disc / "base"
+        shutil.move(self.normal.parent, blank)
+        (blank / "icon_view").write_bytes(b"dibujo")
+        mod.write(self.mods / "liga.zip", "liga", mod.changes(self.old, self.new), blank)
+        self.assertEqual(self.run_mod(), [str(self.card()), "liga", ""])
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(self.new))
+        self.assertEqual((self.card() / SAVE).parent.joinpath("icon_view").read_bytes(), b"dibujo")
+        self.assertFalse(self.normal.exists())
+        newer = bytearray(self.old)  # la versión siguiente no arrastra cambios de la anterior
+        newer[37116 + 124 * 20] ^= 1
+        mod.write(self.mods / "liga.zip", "liga", mod.changes(self.old, bytes(newer)), blank)
+        self.run_mod()
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(bytes(newer)))
+        own = bytearray(self.old)  # si después guarda sus opciones, manda la suya
+        own[14288] ^= 0xFF
+        self.put(self.normal, own)
+        (self.card() / SAVE).unlink()
+        self.run_mod()
+        self.assertEqual(self.read(self.card() / SAVE)[14288], own[14288])
+
     def test_bad_files_do_not_stop_the_game(self):
         before = self.normal.read_bytes()
         self.zip()

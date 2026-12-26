@@ -31,10 +31,13 @@ def changes(old, new):
     return out
 
 
-def write(path, name, records):
+def write(path, name, records, base=None):
+    """base: carpeta de una partida de opciones en blanco, para los teléfonos que nunca guardaron una."""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("mod.txt", f"nombre={name}\nformato=1\n")
         z.writestr("partida.bin", b"PES6MOD1" + b"".join(struct.pack("<II", at, len(b)) + b for at, b in records))
+        for f in ("BESLES-54203PES6OPT", "icon.sys", "icon_view") if base else ():
+            z.write(Path(base, f), f"base/{f}")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 // normal no se tocan, y al quitar el .zip el juego vuelve a la de siempre. El online no lee tarjetas, así que ahí no participa.
 //   mod.txt      nombre=..., formato=1
 //   partida.bin  "PES6MOD1" y registros {u32 posición, u32 largo, bytes} sobre la partida ya descifrada
+//   base/        opcional: partida de opciones en blanco y sus íconos, por si no hay ninguna guardada
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -166,10 +167,16 @@ inline Active prepare(const fs::path &disc, const fs::path &folder) {
         std::getline(std::ifstream(mark), have);
         if (have != id || !fs::exists(mine)) {
             // shortcut: un .zip nuevo parte otra vez de la partida normal; las opciones cambiadas con el mod anterior se pierden, las ligas no.
-            const fs::path from = fs::exists(normal) ? normal : mine;
-            if (fs::exists(from)) {  // sin ninguna, el juego crea la suya en esta tarjeta y el mod entra en el próximo arranque
-                const Bytes save = patched(readFile(from), changes->second, saveKey(disc));
-                if (from != mine) fs::copy(from.parent_path(), mine.parent_path(), fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+            const bool own = fs::exists(normal);
+            const auto base = files.find(std::string("base/") + kSave);  // partida en blanco para quien nunca guardó opciones
+            const fs::path from = own ? normal : mine;
+            if (own || base != files.end() || fs::exists(from)) {  // sin nada de eso, el juego crea la suya aquí y el mod entra en el próximo arranque
+                const Bytes save = patched(!own && base != files.end() ? base->second : readFile(from), changes->second, saveKey(disc));
+                if (own) fs::copy(from.parent_path(), mine.parent_path(), fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+                fs::create_directories(mine.parent_path());
+                if (!own)
+                    for (const char *icon : {"icon.sys", "icon_view"})
+                        if (const auto f = files.find(std::string("base/") + icon); f != files.end()) writeFile(mine.parent_path() / icon, f->second);
                 writeFile(mine, save);
                 writeFile(mark, Bytes(id.begin(), id.end()));
             }
