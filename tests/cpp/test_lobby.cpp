@@ -1,4 +1,4 @@
-// Dos clientes contra el servidor de verdad (server/salas.py), por UDP local. Uso: t <puerto>
+// Dos clientes contra el servidor de verdad (server/salas.py), por UDP local. Uso: t <puerto> <acceso.json> <otro>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -51,5 +51,12 @@ int main(int, char **argv) {
     until("codigo malo", [&] { return b.view().error == "gone"; });
     b.useCode(a.view().code);
     until("partido por codigo", [&] { return b.view().match.session != 0 && a.view().match.session == b.view().match.session && a.view().code.empty(); });
+
+    // APK de prueba sin online: el servidor no la deja entrar y, al activarla otra vez, vuelve sola. argv[2] es su archivo y argv[3] el que la activa.
+    setenv("PES6_ACCESO", "clave.telefono", 1);
+    Client c("127.0.0.1", port, 0, "Caro", "v1");
+    until("sin online", [&] { return c.view().off && !c.view().online && c.link().token.empty(); });
+    std::rename(argv[3], argv[2]);
+    until("activa de nuevo", [&] { return c.view().online && !c.view().off && !c.link().token.empty(); });
     return 0;
 }

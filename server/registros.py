@@ -2,6 +2,7 @@
 """Recibe los registros de errores, rendimiento y red de la app de PES6 PS2. Servicio aparte del de salas y del de PSP.
 
   POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
+  POST /v1/acceso     {"clave", "telefono"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, o 404 si no se sabe
   POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
 
 Privacidad (docs/registros.md): solo se guardan los campos de CAMPOS, números o textos de una lista cerrada; el resto se
@@ -22,6 +23,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from acceso import ARCHIVO, Acceso
 
 DAYS, SWEEP_S = 30, 3600
 MAX_BODY, MAX_TOTAL, MAX_PER_PHONE, MIN_FREE = 384 << 10, 300 << 20, 300, 1 << 30
@@ -135,15 +138,17 @@ class Handler(BaseHTTPRequestHandler):
             self.request.do_handshake()  # aquí y no al aceptar: un cliente mudo no frena a los demás
         super().setup()
 
-    def answer(self, code):
+    def answer(self, code, body=b""):
         self.close_connection = True
         self.send_response(code)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Connection", "close")
         self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
-        action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget}.get(self.path)
+        action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget,
+                  "/v1/acceso": self.server.access}.get(self.path)
         length = self.headers.get("Content-Length", "")
         if action is None:
             return self.answer(404)
@@ -155,7 +160,8 @@ class Handler(BaseHTTPRequestHandler):
             raw = json.loads(self.rfile.read(int(length)))
         except (ValueError, RecursionError):
             return self.answer(400)
-        self.answer(action(raw))
+        result = action(raw)
+        self.answer(*result if isinstance(result, tuple) else (result,))
 
     def log_message(self, *_):  # la de fábrica anota la IP
         pass
@@ -164,11 +170,20 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, addr, store):
+    def __init__(self, addr, store, acceso=None):
         super().__init__(addr, Handler)
+        self.acceso = acceso or Acceso()
         self.store, self.slots = store, threading.BoundedSemaphore(MAX_THREADS)
         self.minute, self.seen = 0, {}  # pedidos por IP en este minuto; solo en memoria
         self.seen_lock = threading.Lock()
+
+    def access(self, raw):
+        clave, phone = (raw.get("clave"), raw.get("telefono")) if isinstance(raw, dict) else (None, None)
+        if not all(map(text("[0-9a-f]{32}"), (clave, phone))):
+            return 400
+        with self.seen_lock:
+            estado = self.acceso.estado(clave, phone)
+        return (200, estado.encode()) if estado else 404
 
     def allow(self, ip):
         with self.seen_lock:
@@ -200,8 +215,8 @@ class Server(ThreadingHTTPServer):
             log.error("error interno: %s", type(e).__name__)
 
 
-def serve(addr, store, cert, key):
-    server = Server(addr, store)
+def serve(addr, store, cert, key, acceso=None):
+    server = Server(addr, store, acceso)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
@@ -216,6 +231,7 @@ def main():
     ap.add_argument("--dir", default=os.environ.get("STATE_DIRECTORY", "registros"))
     ap.add_argument("--cert", required=True)
     ap.add_argument("--key", required=True)
+    ap.add_argument("--acceso", default=ARCHIVO)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     store = Store(a.dir)
@@ -229,7 +245,7 @@ def main():
             time.sleep(SWEEP_S)
 
     threading.Thread(target=sweeper, daemon=True).start()
-    server = serve((a.host, a.port), store, a.cert, a.key)
+    server = serve((a.host, a.port), store, a.cert, a.key, Acceso(a.acceso))
     log.info("escucho en %s:%d", a.host, a.port)
     server.serve_forever()
 

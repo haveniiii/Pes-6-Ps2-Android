@@ -73,7 +73,13 @@ public class Pes6Activity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         try { Os.setenv("PS2X_LOBBY", LOBBY, false); } catch (ErrnoException e) { Log.e(TAG, "PS2X_LOBBY", e); }
         Registros.abrir(this, this instanceof MatchActivity ? "partido" : "pes6");  // antes de que el nativo vacíe el registro
+        Acceso.preparar(this);
         super.onCreate(savedInstanceState);
+        if (!(this instanceof MatchActivity) && Acceso.inhabilitada(this)) {  // abierta sin pasar por IsoActivity
+            startActivity(new Intent(this, IsoActivity.class));
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         OverlayView overlay = new OverlayView(this, getExternalFilesDir(null));
         overlay.setFocusable(false);

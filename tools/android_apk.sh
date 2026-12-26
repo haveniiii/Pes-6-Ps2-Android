@@ -25,6 +25,8 @@ else echo "AVISO: sin recomp/android/assets/registros.crt, esta APK no envía re
 echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_party/PS2Recomp" describe --always --dirty=-mod 2>/dev/null || echo x)" \
     > "$OUT/stage/assets/version.txt"
 
+if [ -n "${PES6_CLAVE:-}" ]; then cp "$PES6_CLAVE" "$OUT/stage/assets/clave.txt"; fi  # APK de prueba con interruptor
+
 "$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$ROOT/recomp/android/AndroidManifest.xml" \
     --min-sdk-version 29 --target-sdk-version 35 -A "$OUT/stage/assets"
 cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \

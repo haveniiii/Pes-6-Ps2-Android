@@ -118,7 +118,7 @@ private:
         const char *help[] = {"Crea una partida y comparte el código con un amigo.", "Escribe el código que te pasó tu amigo.",
                               "Entra a una sala y reta a otro jugador.", "Cambia el nombre que ven los demás."};
         show("NETWORK", {"Crear partida", "Entrar con código", "Salas públicas", "Nombre: " + m_name},
-             v.online || m_cursor == 3 ? help[m_cursor] : m_offline);
+             v.online || m_cursor == 3 ? help[m_cursor] : v.off ? "El online de esta versión de prueba terminó." : m_offline);
         return true;
     }
 

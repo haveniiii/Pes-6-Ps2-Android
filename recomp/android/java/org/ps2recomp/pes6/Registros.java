@@ -82,7 +82,8 @@ final class Registros {
         new AlertDialog.Builder(a)
                 .setTitle("¿Enviar registros para mejorar el juego?")
                 .setMessage("Se envían errores, fps, temperatura, batería, calidad de la conexión y el modelo del teléfono, con un "
-                        + "número al azar.\n\nNunca se envían tu nombre, tu IP, tu ubicación, tus partidas ni lo que pulsas. Se borran "
+                        + "número al azar." + (Acceso.clave(a) == null ? "" : " Con ese mismo número, esta versión de prueba "
+                        + "consulta al abrir si sigue activa, aunque respondas que no.") + "\n\nNunca se envían tu nombre, tu IP, tu ubicación, tus partidas ni lo que pulsas. Se borran "
                         + "a los 30 días.\n\nPuedes cambiarlo o borrarlos en la rueda de ajustes, REGISTROS.")
                 .setCancelable(false)
                 .setPositiveButton("Sí, enviar", (d, w) -> { prefs(a).edit().putBoolean("permiso", true).commit(); then.run(); })
@@ -321,7 +322,7 @@ final class Registros {
         } catch (IOException e) { return ""; }
     }
 
-    private static String telefono(Context c) {
+    static synchronized String telefono(Context c) {
         String id = prefs(c).getString("telefono", null);
         if (id == null) prefs(c).edit().putString("telefono", id = azar(16)).commit();
         return id;
@@ -373,12 +374,13 @@ final class Registros {
         ended = false;
         base = null;
         running = false;
-        prefs(c).edit().remove("telefono").commit();
         return true;
     }
 
+    private static int pedir(Context c, String path, byte[] body) throws IOException { return pedir(c, path, body, null); }
+
     /** Prueba cada dirección de registros.txt: hay redes que no traducen el nombre. */
-    private static int pedir(Context c, String path, byte[] body) throws IOException {
+    static int pedir(Context c, String path, byte[] body, StringBuilder answer) throws IOException {
         IOException last = new IOException("sin direcciones");
         String hosts;
         try (InputStream in = c.getAssets().open("registros.txt")) { hosts = new String(leer(in), StandardCharsets.UTF_8); }
@@ -396,7 +398,9 @@ final class Registros {
                 h.setRequestProperty("User-Agent", "pes6");  // el de fábrica lleva el modelo y la versión exacta
                 h.setFixedLengthStreamingMode(body.length);
                 try (OutputStream o = h.getOutputStream()) { o.write(body); }
-                return h.getResponseCode();
+                int code = h.getResponseCode();
+                if (answer != null && code == 200) try (InputStream in = h.getInputStream()) { answer.append(new String(leer(in), StandardCharsets.UTF_8)); }
+                return code;
             } catch (IOException e) {
                 last = e;
             } catch (GeneralSecurityException e) {

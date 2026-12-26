@@ -31,6 +31,10 @@ int main() {
     CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 4 && ui.screen().help == "Buscando el servidor...");
     ui.step(v, Key::Ok);
     CHECK(ui.screen().title == "NETWORK" && f.log.empty());  // sin servidor no se entra
+    v.off = true;
+    ui.step(v, Key::Ok);
+    CHECK(ui.screen().title == "NETWORK" && f.log.empty() && ui.screen().help == "El online de esta versión de prueba terminó.");
+    v.off = false;
     v.online = true;
 
     // código: rueda, huecos y envío
