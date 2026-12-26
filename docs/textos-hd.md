@@ -9,6 +9,8 @@ atribución obligatoria; basada en Roboto, Apache 2.0). Las licencias están en 
 
 - **Cambiar de letra:** configurar con `-DPES6_HD_FONT=<ruta a otro HD_*.bin>`.
 - **Apagarlo:** `PES6_HDTEXT=0`.
+- **En el Mac:** pide `PS2X_GS_RENDERER=vk PS2X_GS_VARIANTS=1 PS2X_GS_HWLINEAR=1` y se nota con `PS2X_GS_SCALE=2`; en Android van
+  puestos. Sin el filtro del sampler no hay textos en HD.
 
 ## Cómo funciona
 
