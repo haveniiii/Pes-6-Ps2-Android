@@ -99,6 +99,14 @@ Los nombres originales de los 204 equipos están en el ejecutable `SLES_542.03`,
 El detalle de bits está en `player()`. Ronaldinho sale 26 años, 181 cm, 80 kg, camiseta RONALDINHO. La lista de comentarios para el editor está en
 `0_TEXT` 485–492, una por idioma (nombre y número).
 
+**Nacionalidad:** 0–56 son las selecciones, con su mismo número. Los demás países siguen en el ejecutable desde `0x3E0B00`, y los números se comprobaron con los
+jugadores originales que los usan:
+57 BIH · 58 EST · 59 ISR · 60 HND · 61 JAM · 62 PAN · 63 BOL · 64 VEN · 65 CHN · 66 UZB · 67 ALB · 68 CYP · 69 ISL · 70 MKD · 71 ARM · 72 BLR · 73 GEO
+· 74 LIE · 75 LTU · 76 DZA · 77 BEN · 78 BFA · 79 CPV · 80 COG · 81 COD · 82 EGY · 83 GNQ · 84 GAB · 85 GMB · 86 GIN · 87 GNB · 88 KEN · 89 LBR · 90
+LBY · 91 MLI · 92 MAR · 93 MOZ · 94 SEN · 95 SLE · 96 ZMB · 97 ZWE · 98 CAN · 99 GRD · 100 GLP · 101 MTQ · 102 ANT · 103 OMN · 104 NZL · 105 FRE · 106
+SOL · 107 MYT · 108 GTM · 109 BHR · 110 IRQ · 111 JOR · 112 KWT · 113 PRK · 114 ARE.
+`FRE`, `SOL` y `MYT` no son países. No existen Montenegro, Kosovo, Surinam ni Curazao; Serbia aparece como Serbia y Montenegro (23).
+
 ## Nombres
 
 - Jugador: 15 letras. Club: 48 bytes en UTF-8 y sigla de 3. Estadio y liga: 60 bytes.
