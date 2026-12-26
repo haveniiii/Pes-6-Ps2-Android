@@ -90,6 +90,8 @@ set(PES6_MAIN_SRC
     overrides/pes6_camera.cpp
     overrides/pes6_controls.cpp
     overrides/pes6_game.cpp
+    overrides/pes6_hdtext.cpp
+    overrides/pes6_hdtext_hook.cpp
     overrides/pes6_lobby.cpp
     overrides/pes6_online.cpp
     overrides/pes6_online_match.cpp
@@ -106,7 +108,12 @@ else()
     add_executable(pes6 ${PES6_MAIN_SRC})
 endif()
 target_include_directories(pes6 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/overrides")
-target_link_libraries(pes6 PRIVATE pes6_elf ${PES6_OVL_LIBS} ps2_runtime)
+target_link_libraries(pes6 PRIVATE pes6_elf ${PES6_OVL_LIBS} ps2_runtime z)
+# Letra de los textos en HD (docs/textos-hd.md): cualquier HD_*.bin de PES6 HD Text.
+set(PES6_HD_FONT "${CMAKE_CURRENT_SOURCE_DIR}/fonts/HD_original_font.bin" CACHE FILEPATH "Fuente de los textos en HD")
+# Sin LTO: el archivo lleva la fuente en ensamblador (.incbin).
+set_source_files_properties(overrides/pes6_hdtext_hook.cpp PROPERTIES COMPILE_DEFINITIONS "PES6_HD_FONT=\"${PES6_HD_FONT}\""
+                            COMPILE_OPTIONS "-fno-lto" OBJECT_DEPENDS "${PES6_HD_FONT}")
 
 # Banco de pruebas del VU1 (instantáneas grabadas con PS2X_VU1_SNAP); no forma parte del juego.
 # Microprogramas VU1 traducidos por adelantado (vu1bench --gen), si se generaron.

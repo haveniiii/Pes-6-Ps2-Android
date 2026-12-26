@@ -162,6 +162,7 @@ class LoadingView extends View {
         box(canvas, 0, 948, w, 1022, 0xFFDADCDC, 0xFF9DA1A2, 0);
         text(canvas, TIPS[(int) (time / 5000 % TIPS.length)], mid, 1000, 42, INK, Paint.Align.CENTER, w - 280);
         box(canvas, 0, 1022, w, 1080, 0xFF232327, 0xFF000000, 0);
+        text(canvas, "Mod PES6 HD Text Original creado por PityCharly.", mid, 1060, 26, 0xFFC8C8C8, Paint.Align.CENTER, w - 280);  // lo pide su licencia
         canvas.restore();
         postInvalidateDelayed(33);
     }

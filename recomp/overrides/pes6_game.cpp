@@ -7,6 +7,7 @@
 #include "pes6_online.h"
 #include "pes6_online_match.h"
 #include "pes6_overlays.h"
+#include "pes6_hdtext.h"
 #include "pes6_wide.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -381,6 +382,7 @@ void applyPes6(PS2Runtime &runtime) {
     if (const char *v = std::getenv("PES6_DMA_DEFER"); !v || v[0] != '0')
         runtime.memory().deferDmaCopies(0x100000u, 0x5F0000u);
     pes6::wide::install(runtime);
+    pes6::hdtext::install(runtime);
     pes6::camera::install(runtime);
     pes6::online::install(runtime);
     std::printf("[pes6] capa del juego aplicada (pid %d): %zu overlays, %zu enlaces\n", static_cast<int>(getpid()),

@@ -40,12 +40,17 @@ public class IsoActivity extends Activity {
         text.setTextSize(20);
         text.setPadding(48, 0, 48, 48);
         text.setText("Elige la ISO de PES6 de PS2.\nSe copia una sola vez y necesita unos 4 GB libres.");
+        TextView credits = new TextView(this);  // lo pide la licencia de las letras: recomp/fonts
+        credits.setGravity(Gravity.CENTER);
+        credits.setPadding(48, 48, 48, 0);
+        credits.setText("Mod PES6 HD Text Original creado por PityCharly.");
         button = new Button(this);
         button.setText("Elegir ISO");
         button.setOnClickListener(v -> startActivityForResult(
                 new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
         box.addView(text);
         box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(credits);
         setContentView(box);
     }
 

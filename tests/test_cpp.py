@@ -13,12 +13,12 @@ CXX = shutil.which("clang++") or shutil.which("g++")
 
 @unittest.skipIf(CXX is None, "sin compilador C++")
 class CppTest(unittest.TestCase):
-    def _run(self, test_src, *srcs, std="c++17", args=()):
+    def _run(self, test_src, *srcs, std="c++17", args=(), libs=()):
         with tempfile.TemporaryDirectory() as d:
             exe = os.path.join(d, "t")
             cmd = [CXX, "-std=" + std, "-Wall", "-Wextra", "-Werror", "-I", os.path.join(ROOT, "recomp", "overrides"),
                    "-I", os.path.join(ROOT, "third_party", "PS2Recomp", "ps2xRuntime", "include"),
-                   os.path.join(ROOT, "tests", "cpp", test_src), *[os.path.join(ROOT, s) for s in srcs], "-o", exe]
+                   os.path.join(ROOT, "tests", "cpp", test_src), *[os.path.join(ROOT, s) for s in srcs], "-o", exe, *libs]
             c = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, "compilación falló:\n" + c.stderr[-3000:])
             r = subprocess.run([exe, *args], capture_output=True, text=True)
@@ -32,6 +32,10 @@ class CppTest(unittest.TestCase):
 
     def test_online_pause(self):
         self._run("test_online_pause.cpp")
+
+    def test_hdtext(self):
+        self._run("test_hdtext.cpp", "recomp/overrides/pes6_hdtext.cpp", libs=("-lz",),
+                  args=(os.path.join(ROOT, "recomp", "fonts", "HD_original_font.bin"),))
 
     def test_controls(self):
         self._run("test_controls.cpp")
