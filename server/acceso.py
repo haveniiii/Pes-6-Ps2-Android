@@ -63,14 +63,29 @@ def guardar(path, data):
     os.replace(tmp, path)
 
 
+def leer(f):
+    """Un archivo de los servicios, leído como root: ni enlaces ni tamaños raros, y solo texto que no mande en la terminal."""
+    try:
+        fd = os.open(f, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with open(fd, "rb") as h:
+            data = json.loads(h.read(1 << 20))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def visible(s):
+    return "".join(c if c == "\n" or c.isprintable() else "?" for c in s) if isinstance(s, str) else ""
+
+
 def telefonos(root):
     """{huella: (modelo, último registro)} de los que aceptaron enviar registros."""
     out = {}
     for d in sorted(root.glob("*")):
-        files = sorted(d.glob("*.json"), key=lambda f: f.stat().st_mtime)
+        files = sorted(d.glob("[0-9a-f]*.json"), key=lambda f: f.lstat().st_mtime)
         if files:
-            r = json.loads(files[-1].read_text())
-            out[d.name] = ("%s %s" % (r.get("marca", ""), r.get("modelo", "")), files[-1].stat().st_mtime)
+            r = leer(files[-1])
+            out[d.name] = (visible("%s %s" % (r.get("marca", ""), r.get("modelo", ""))).replace("\n", "?"), files[-1].lstat().st_mtime)
     return out
 
 

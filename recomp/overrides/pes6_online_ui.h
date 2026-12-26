@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "pes6_lang.h"
 #include "pes6_lobby.h"
 
 namespace pes6::online {
@@ -38,7 +39,7 @@ public:
     static constexpr const char *kCodeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";  // LETTERS de salas.py
     static constexpr const char *kNameLetters = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-    Ui(Requests &r, std::string name, std::string offline = "Buscando el servidor...")
+    Ui(Requests &r, std::string name, std::string offline = tr("Buscando el servidor...", "Looking for the server..."))
         : m_r(r), m_name(std::move(name)), m_offline(std::move(offline)) {}
     const std::string &name() const { return m_name; }
     void offline(const std::string &text) { m_offline = text; }
@@ -54,7 +55,7 @@ public:
         }
         if (m_noticeEnd != 0 && m_frame >= m_noticeEnd) { m_notice.clear(); m_noticeEnd = 0; }
         if (v.match.session != 0) {
-            show("PARTIDO", {"Rival: " + v.match.name}, "Preparando el partido...");
+            show(tr("PARTIDO", "MATCH"), {tr("Rival: ", "Opponent: ") + v.match.name}, tr("Preparando el partido...", "Preparing the match..."));
             return true;
         }
         if (!v.rival.id.empty()) return challenge(v, k), true;
@@ -76,14 +77,14 @@ private:
     enum class Page { Root, Create, Code, Rooms, Room, Name };
 
     static std::string why(const std::string &e) {
-        if (e == "gone") return "Ya no está disponible.";
-        if (e == "busy") return "Ese jugador está ocupado.";
-        if (e == "full") return "La sala está llena.";
-        if (e == "self") return "Ese código es tuyo.";
-        if (e == "tries") return "Demasiados intentos. Espera un minuto.";
-        if (e == "declined") return "Tu reto fue rechazado.";
-        if (e == "expired") return "Se acabó el tiempo.";
-        return "No se pudo.";
+        if (e == "gone") return tr("Ya no está disponible.", "No longer available.");
+        if (e == "busy") return tr("Ese jugador está ocupado.", "That player is busy.");
+        if (e == "full") return tr("La sala está llena.", "The room is full.");
+        if (e == "self") return tr("Ese código es tuyo.", "That is your own code.");
+        if (e == "tries") return tr("Demasiados intentos. Espera un minuto.", "Too many attempts. Wait a minute.");
+        if (e == "declined") return tr("Tu reto fue rechazado.", "Your challenge was declined.");
+        if (e == "expired") return tr("Se acabó el tiempo.", "Time ran out.");
+        return tr("No se pudo.", "It did not work.");
     }
 
     void go(Page p) { m_page = p; m_cursor = 0; m_since = m_frame; }
@@ -115,10 +116,10 @@ private:
             if (c == 0) m_r.askCode();
             return true;
         }
-        const char *help[] = {"Crea una partida y comparte el código con un amigo.", "Escribe el código que te pasó tu amigo.",
-                              "Entra a una sala y reta a otro jugador.", "Cambia el nombre que ven los demás."};
-        show("NETWORK", {"Crear partida", "Entrar con código", "Salas públicas", "Nombre: " + m_name},
-             v.online || m_cursor == 3 ? help[m_cursor] : v.off ? "El online de esta versión de prueba terminó." : m_offline);
+        const char *help[] = {tr("Crea una partida y comparte el código con un amigo.", "Create a match and share the code with a friend."), tr("Escribe el código que te pasó tu amigo.", "Enter the code your friend gave you."),
+                              tr("Entra a una sala y reta a otro jugador.", "Join a room and challenge another player."), tr("Cambia el nombre que ven los demás.", "Change the name others see.")};
+        show("NETWORK", {tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name},
+             v.online || m_cursor == 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
         return true;
     }
 
@@ -127,8 +128,8 @@ private:
         if (!v.online || (v.code.empty() && !m_notice.empty())) { go(Page::Root); return; }  // se venció
         if (v.code.empty()) every(180, &Requests::askCode);
         move(k, 2);
-        show("CREAR PARTIDA", {v.code.empty() ? "Pidiendo código..." : "Código: " + v.code, "Cancelar"},
-             "Pásale este código a tu amigo. El partido empieza cuando lo escriba.");
+        show(tr("CREAR PARTIDA", "CREATE MATCH"), {v.code.empty() ? tr("Pidiendo código...", "Getting a code...") : tr("Código: ", "Code: ") + v.code, tr("Cancelar", "Cancel")},
+             tr("Pásale este código a tu amigo. El partido empieza cuando lo escriba.", "Give this code to your friend. The match starts once it is entered."));
     }
 
     // Una rueda por letra: arriba y abajo cambian la letra, izquierda y derecha la posición.
@@ -157,7 +158,7 @@ private:
             if (const size_t gap = m_edit.find(' '); gap != std::string::npos) m_at = gap;
             else m_r.useCode(m_edit);
         }
-        show("ENTRAR CON CÓDIGO", {spelled()}, "Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para entrar.");
+        show(tr("ENTRAR CON CÓDIGO", "ENTER A CODE"), {spelled()}, tr("Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para entrar.", "Up and down: letter. Left and right: position. Confirm to join."));
     }
 
     void editName(Key k) {
@@ -170,7 +171,7 @@ private:
             m_cursor = 3;
             return;
         }
-        show("MI NOMBRE", {spelled()}, "Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para guardar.");
+        show(tr("MI NOMBRE", "MY NAME"), {spelled()}, tr("Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para guardar.", "Up and down: letter. Left and right: position. Confirm to save."));
     }
 
     void rooms(const lobby::View &v, Key k) {
@@ -181,7 +182,7 @@ private:
         for (const lobby::Room &r : v.rooms) items.push_back(r.name + "   " + std::to_string(r.count) + "/" + std::to_string(r.max));
         move(k, items.size());
         if (k == Key::Ok && !v.rooms.empty()) { m_waiting = true; m_r.enter(v.rooms[static_cast<size_t>(m_cursor)].id); }
-        show("SALAS PÚBLICAS", items.empty() ? std::vector<std::string>{"Buscando salas..."} : items, "Elige una sala para ver quién está conectado.");
+        show(tr("SALAS PÚBLICAS", "PUBLIC ROOMS"), items.empty() ? std::vector<std::string>{tr("Buscando salas...", "Looking for rooms...")} : items, tr("Elige una sala para ver quién está conectado.", "Choose a room to see who is online."));
     }
 
     void room(const lobby::View &v, Key k) {
@@ -192,15 +193,15 @@ private:
         for (const lobby::Player &p : v.players) {
             if (p.id == v.self) continue;
             who.push_back(&p);
-            items.push_back(p.name + "   " + (p.busy ? std::string("Jugando") : std::to_string(p.ping + v.ping) + " ms"));
+            items.push_back(p.name + "   " + (p.busy ? std::string(tr("Jugando", "Playing")) : std::to_string(p.ping + v.ping) + " ms"));
         }
         move(k, items.size());
         if (k == Key::Ok && !who.empty()) {
             if (const lobby::Player &p = *who[static_cast<size_t>(m_cursor)]; !p.busy) m_r.invite(p.id);
             else notice(why("busy"));
         }
-        show(v.roomName, items.empty() ? std::vector<std::string>{"Nadie más por ahora"} : items,
-             items.empty() ? "Espera aquí: los que entren aparecerán en la lista." : "Elige a quién retar.");
+        show(v.roomName, items.empty() ? std::vector<std::string>{tr("Nadie más por ahora", "Nobody else yet")} : items,
+             items.empty() ? tr("Espera aquí: los que entren aparecerán en la lista.", "Wait here: anyone who joins will show up in the list.") : tr("Elige a quién retar.", "Choose who to challenge."));
     }
 
     void challenge(const lobby::View &v, Key k) {
@@ -208,10 +209,10 @@ private:
         if (v.invited) {
             move(k, 2);
             if (k == Key::Ok || k == Key::Back) m_r.answer(v.rival.id, k == Key::Ok && m_cursor == 0);
-            show("RETO", {"Aceptar", "Rechazar"}, v.rival.name + " te reta a un partido. Ping: " + std::to_string(v.rival.ping) + " ms.");
+            show(tr("RETO", "CHALLENGE"), {tr("Aceptar", "Accept"), tr("Rechazar", "Decline")}, v.rival.name + tr(" te reta a un partido. Ping: ", " challenges you to a match. Ping: ") + std::to_string(v.rival.ping) + " ms.");
         } else {
             if (k == Key::Ok || k == Key::Back) m_r.cancel();
-            show("RETO", {"Cancelar"}, "Esperando la respuesta de " + v.rival.name + "...");
+            show(tr("RETO", "CHALLENGE"), {tr("Cancelar", "Cancel")}, tr("Esperando la respuesta de ", "Waiting for a reply from ") + v.rival.name + "...");
         }
     }
 

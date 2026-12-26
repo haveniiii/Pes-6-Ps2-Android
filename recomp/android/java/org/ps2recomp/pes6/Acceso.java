@@ -53,13 +53,14 @@ final class Acceso {
     static void entrar(Activity a, Runnable then) {
         String clave = clave(a);
         if (clave == null) { then.run(); return; }
-        pantalla(a, "Comprobando la versión de prueba...", null);
+        pantalla(a, Idioma.t("Comprobando la versión de prueba...", "Checking the test version..."), null);
         boolean[] done = {false};  // solo en el hilo de la pantalla
         Runnable decide = () -> {
             if (done[0] || a.isFinishing() || a.isDestroyed()) return;
             done[0] = true;
             if (!inhabilitada(a)) { then.run(); return; }
-            pantalla(a, "Esta versión de prueba terminó.\nTus partidas guardadas siguen en el teléfono.", () -> entrar(a, then));
+            pantalla(a, Idioma.t("Esta versión de prueba terminó.\nTus partidas guardadas siguen en el teléfono.",
+                    "This test version has ended.\nYour saved games are still on the phone."), () -> entrar(a, then));
         };
         new Handler(Looper.getMainLooper()).postDelayed(decide, ESPERA_MS);
         new Thread(() -> {
@@ -90,7 +91,7 @@ final class Acceso {
         box.addView(text);
         if (retry != null) {
             Button b = new Button(a);
-            b.setText("Volver a comprobar");
+            b.setText(Idioma.t("Volver a comprobar", "Check again"));
             b.setOnClickListener(v -> retry.run());
             box.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }

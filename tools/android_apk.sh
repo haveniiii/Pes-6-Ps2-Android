@@ -26,6 +26,7 @@ echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_par
     > "$OUT/stage/assets/version.txt"
 
 if [ -n "${PES6_CLAVE:-}" ]; then cp "$PES6_CLAVE" "$OUT/stage/assets/clave.txt"; fi  # APK de prueba con interruptor
+if [ -n "${PES6_AVISO:-}" ]; then cp "$ROOT/recomp/android/aviso/github.png" "$OUT/stage/assets/"; fi  # aviso inicial y comentarios: docs/aviso.md
 
 "$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$ROOT/recomp/android/AndroidManifest.xml" \
     --min-sdk-version 29 --target-sdk-version 35 -A "$OUT/stage/assets"

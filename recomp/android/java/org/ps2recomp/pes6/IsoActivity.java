@@ -28,6 +28,10 @@ public class IsoActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Acceso.entrar(this, () -> Aviso.mostrar(this, this::empezar));
+    }
+
+    private void empezar() {
         File dir = getExternalFilesDir(null);
         String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
         if (isos != null && isos.length > 0) { play(); return; }
@@ -39,13 +43,14 @@ public class IsoActivity extends Activity {
         text.setGravity(Gravity.CENTER);
         text.setTextSize(20);
         text.setPadding(48, 0, 48, 48);
-        text.setText("Elige la ISO de PES6 de PS2.\nSe copia una sola vez y necesita unos 4 GB libres.");
+        text.setText(Idioma.t("Elige la ISO de PES6 de PS2.\nSe copia una sola vez y necesita unos 4 GB libres.",
+                "Choose your PS2 PES6 ISO.\nIt is copied only once and needs about 4 GB free."));
         TextView credits = new TextView(this);  // lo pide la licencia de las letras: recomp/fonts
         credits.setGravity(Gravity.CENTER);
         credits.setPadding(48, 48, 48, 0);
-        credits.setText("Mod PES6 HD Text Original creado por PityCharly.");
+        credits.setText(Idioma.HD_TEXT);
         button = new Button(this);
-        button.setText("Elegir ISO");
+        button.setText(Idioma.t("Elegir ISO", "Choose ISO"));
         button.setOnClickListener(v -> startActivityForResult(
                 new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
         box.addView(text);
@@ -71,24 +76,24 @@ public class IsoActivity extends Activity {
     private void copy(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
         try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
-            if (in == null) throw new IOException("no se pudo abrir el archivo");
+            if (in == null) throw new IOException(Idioma.t("no se pudo abrir el archivo", "the file could not be opened"));
             byte[] buffer = new byte[1 << 20];
             long done = 0;
             for (int n; (n = in.read(buffer)) > 0; ) {
-                if (closed) throw new IOException("copia cancelada");
+                if (closed) throw new IOException(Idioma.t("copia cancelada", "copy cancelled"));
                 out.write(buffer, 0, n);
                 long before = done >> 24;
                 done += n;
-                if (done >> 24 != before) show("Copiando la ISO: " + (done >> 20) + " MB\nNo cierres la app.", false);
+                if (done >> 24 != before) show(Idioma.t("Copiando la ISO: ", "Copying the ISO: ") + (done >> 20) + " MB\n" + Idioma.t("No cierres la app.", "Do not close the app."), false);
             }
-            if (done < MIN_BYTES) throw new IOException("ese archivo no es la ISO de PES6");
+            if (done < MIN_BYTES) throw new IOException(Idioma.t("ese archivo no es la ISO de PES6", "that file is not the PES6 ISO"));
             out.getFD().sync();
         } catch (IOException | SecurityException e) {
             part.delete();
-            show("No se pudo copiar: " + e.getMessage(), true);
+            show(Idioma.t("No se pudo copiar: ", "Could not copy: ") + e.getMessage(), true);
             return;
         }
-        if (!part.renameTo(new File(dir, "pes6.iso"))) { show("No se pudo guardar la ISO.", true); return; }
+        if (!part.renameTo(new File(dir, "pes6.iso"))) { show(Idioma.t("No se pudo guardar la ISO.", "The ISO could not be saved."), true); return; }
         runOnUiThread(() -> { if (!closed) play(); });
     }
 
@@ -97,9 +102,9 @@ public class IsoActivity extends Activity {
     }
 
     private void play() {
-        Registros.preguntar(this, () -> Acceso.entrar(this, () -> {
+        Registros.preguntar(this, () -> {
             startActivity(new Intent(this, Pes6Activity.class));
             finish();
-        }));
+        });
     }
 }

@@ -1,6 +1,7 @@
 // Ejecutable de PES6 recompilado. Basado en ps2xRuntime/src/main.cpp (PS2Recomp v0.4).
 // Uso: pes6 <ruta a SLES_542.03> [ruta al ISO]
 //   Los archivos del disco se sirven desde la carpeta del ELF; con ISO, también las lecturas por sector.
+#include "overrides/pes6_lang.h"
 #include "overrides/pes6_online.h"
 #include "ps2_runtime.h"
 #if __has_include("register_functions.h")  // PS2Recomp v0.4; upstream llena la tabla densa al cargar
@@ -188,7 +189,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
     std::sort(isos.begin(), isos.end());
     if (isos.empty()) {
-        const std::string msg = "Copia el ISO de PES6 (SLES-54203) a:\n" + dir.string();
+        const std::string msg = pes6::tr("Copia el ISO de PES6 (SLES-54203) a:\n", "Copy the PES6 ISO (SLES-54203) to:\n") + dir.string();
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "PES6", msg.c_str(), nullptr);
         return 1;
     }
@@ -199,8 +200,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         for (const auto &p : isos) names.push_back(p.filename().string());
         std::vector<SDL_MessageBoxButtonData> buttons;
         for (size_t i = 0; i < isos.size(); ++i) buttons.push_back({0, int(i), names[i].c_str()});
-        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, "Salir"});
-        const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "PES6", "Elige el ISO", int(buttons.size()),
+        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, pes6::tr("Salir", "Exit")});
+        const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "PES6", pes6::tr("Elige el ISO", "Choose the ISO"), int(buttons.size()),
                                      buttons.data(), nullptr};
         int choice = -1;
         if (!SDL_ShowMessageBox(&box, &choice) || choice < 0) return 0;
@@ -216,7 +217,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     if (have != stamp) {
         std::cout << "[pes6] extrayendo " << iso << " -> " << disc << std::endl;
         if (!pes6iso::extractIso(iso, disc)) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PES6", "No se pudo leer el ISO (¿es PES6?)", nullptr);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PES6", pes6::tr("No se pudo leer el ISO (¿es PES6?)", "The ISO could not be read (is it PES6?)"), nullptr);
             return 1;
         }
         std::ofstream(disc / ".extraido") << stamp;
