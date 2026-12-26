@@ -1,0 +1,9 @@
+# APK de prueba
+
+Para el grupo de prueba de haveniiii: juego recompilado, registros, interruptor, aviso, comentarios e idioma. Sin el mod y **sin la ISO**:
+cada persona usa su propia copia. La app no trae el juego ni indica de dónde sacarlo.
+
+    PES6_CLAVE=build-android/clave.txt PES6_AVISO=1 tools/android_apk.sh
+
+Primer inicio (`IsoActivity`): un botón para elegir la copia, revisión del disco antes de copiar (`Disco.java`), espacio libre según el
+tamaño del archivo y barra de avance. Queda guardada en la carpeta de la app y no se vuelve a pedir.
