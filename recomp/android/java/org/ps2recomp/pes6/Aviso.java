@@ -45,8 +45,8 @@ final class Aviso {
         LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 PARA ANDROID", "PES6 FOR ANDROID"), Dentro.hay(a.getPackageCodePath()) ? "PERSONAL" : Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión de prueba sigue activa.", "On start, it checks whether this test version is still active."));
         box.addView(Estilo.bloque(a, Idioma.t("ESTADO", "STATUS"), Idioma.t(
-                "Ya se puede jugar: partidos, copas, ligas y online. Aún puede haber tirones, cierres o detalles visuales.",
-                "It is playable: matches, cups, leagues and online. There may still be stutters, crashes or visual glitches.")));
+                "Ya se puede jugar: partidos, copas, ligas y online. Aún puede haber tirones, cierres o detalles visuales. Falta probar los penales online.",
+                "It is playable: matches, cups, leagues and online. There may still be stutters, crashes or visual glitches. Online penalty shootouts are still untested.")));
         box.addView(Estilo.bloque(a, Idioma.t("OBJETIVO", "GOAL"), Idioma.t(
                 "Saber cómo funciona en distintos teléfonos. Juega como siempre y cuéntanos qué falla.",
                 "Learn how it runs on different phones. Play as usual and tell us what goes wrong.")));
