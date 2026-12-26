@@ -461,6 +461,10 @@ class Player:
                    "alto": round(s["height"], 1), "nuestra": s["ours"], "lleva": s["carrier"], "tengo": s["have"], "parado": s["dead"], "goles": s["score"], "tiempo": s["half"], "queda": round(s["left"], 3)}
             print(json.dumps(row), file=self.trace, flush=True)
 
+    def between(self, mem):
+        self.press(0 if playing(mem) else START if paused(mem) else random.choice((CRO, CRO, START)), .12)
+        self.press(0, .3)
+
     def play(self, seconds):
         """Juega hasta que termina el partido (los dos tiempos) o se acaban los segundos."""
         self.began, last, away = time.time(), None, None
@@ -476,8 +480,7 @@ class Player:
                         break
                 if s is None:  # entrada, repetición o entretiempo; START solo fuera del juego: dentro sería una pausa
                     self.pick = self.open = None
-                    self.press(0 if playing(mem) else START if paused(mem) else random.choice((CRO, CRO, START)), .12)
-                    self.press(0, .3)
+                    self.between(mem)
                     continue
                 score, half, last, away = s["score"], s["half"], s, None
                 self.judge(s)
