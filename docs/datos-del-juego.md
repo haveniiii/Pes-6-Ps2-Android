@@ -283,6 +283,9 @@ desde 6924, casi todos de estadio) y 59 de `E_TEXT`. **Todo lo de equipos está 
 - **Marcas de las camisetas:** desde 876620, 80 lugares de 608 bytes; usa 79 (el original, 10).
 - **Escudos:** desde 911144, 164 bytes de índice y 50 lugares de 5.184 bytes; en cada uno cabe un escudo de 128 colores o dos de 16 (2.176 cada uno, según
   los editores de PC). Los clubes usan 49 escudos propios, con números desde 292 (grandes) y 342 (chicos) en el campo +60 del club.
+  Formato del grande (comprobado en el juego con 35 escudos nuevos): cabecera de 64 bytes (`u16` 1, `u16` 0, `u16` número), 128 colores RGBA desde
+  +64 (el 0 es transparente) y 64×64 píxeles de un byte desde +1088. Índice: `u32` 164, cantidad de grandes en +4 y de chicos en +5; desde +6, un
+  byte por número (292 en adelante) con su lugar, o `0x99` si no se usa. En el club: número en +60 y +64, y 1 en +68 y +69.
 - **Clubes:** reescribe nombre y sigla en 751472, 26 nombres de estadio y las ligas. Cambia 1.477 nombres de jugador y 39 plantillas. Puso la Bundesliga en
   186–203.
 - **Letras:** además de las del disco usa `ß ê Ç ć ł Ż` en jugadores (ver «Nombres»). En la camiseta usa solo A–Z.
