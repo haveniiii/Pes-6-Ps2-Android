@@ -89,6 +89,16 @@ def decode_save(raw, key):
     return bytes(out)
 
 
+def encode_save(plain, key):
+    """Lo contrario de decode_save: cifra los bloques y rehace sus sumas."""
+    out = bytearray(plain)
+    for start, size in BLOCKS:
+        words = [((v ^ MAGIC) + key[i % KEY_LEN]) & 0xFFFFFFFF for i, v in enumerate(struct.unpack_from(f"<{size // 4}I", plain, start))]
+        struct.pack_into(f"<{len(words)}I", out, start, *words)
+        struct.pack_into("<I", out, start - 8, sum(words) & 0xFFFFFFFF)
+    return bytes(out)
+
+
 def player(data, index):
     r = data[index * PLAYER:(index + 1) * PLAYER]
 

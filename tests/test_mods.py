@@ -1,0 +1,151 @@
+"""La carpeta mods con un disco y una partida inventados: no hace falta el juego."""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import pes6_data as data  # noqa: E402
+import pes6_mod as mod  # noqa: E402
+
+CXX = shutil.which("clang++") or shutil.which("g++")
+SAVE = Path("BESLES-54203PES6OPT/BESLES-54203PES6OPT")
+KEY = bytes((i * 7 + 3) % 251 for i in range(data.KEY_LEN))
+
+
+@unittest.skipIf(CXX is None, "sin compilador C++")
+class ModsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bin = tempfile.TemporaryDirectory()
+        cls.exe = os.path.join(cls.bin.name, "t")
+        c = subprocess.run([CXX, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE", "-I", str(ROOT / "recomp"),
+                            str(ROOT / "tests/cpp/mods_main.cpp"), "-lz", "-o", cls.exe], capture_output=True, text=True)
+        assert c.returncode == 0, c.stderr[-3000:]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.bin.cleanup()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.disc, self.mods = Path(self.tmp.name, "disc"), Path(self.tmp.name, "mods")
+        self.disc.mkdir(), self.mods.mkdir()
+        (self.disc / "OVER.AFS").write_bytes(b"AFS\0" + bytes(4 + 8 * 19) + struct.pack("<II", 4096, 0x40000) + bytes(4096 - 168 + 0x38A90) + KEY)
+        plain = bytearray((i * 31) & 255 for i in range(data.SAVE_SIZE))
+        for team in range(204):
+            struct.pack_into("<H", plain, 677202 + 364 * team, team)
+        self.normal = self.disc / "mc0" / SAVE
+        self.put(self.normal, plain)
+        self.old = data.decode_save(self.normal.read_bytes(), KEY)
+        new = bytearray(self.old)
+        new[37116 + 124 * 9:37116 + 124 * 9 + 8] = b"M\0b\0a\0p\0"
+        new[751472] ^= 1
+        self.new = bytes(new)
+
+    def put(self, path, plain):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data.encode_save(plain, KEY))
+        (path.parent / "icon.sys").write_bytes(b"icono")
+
+    def zip(self, name="liga", new=None):
+        mod.write(self.mods / f"{name}.zip", name, mod.changes(self.old, new or self.new))
+
+    def run_mod(self):
+        r = subprocess.run([self.exe, self.disc, self.mods], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split("|")
+
+    def card(self, name="liga"):
+        return self.disc / "mods" / name / "mc0"
+
+    def read(self, path):
+        return self.plain(data.decode_save(path.read_bytes(), KEY))
+
+    @staticmethod
+    def plain(save):  # sin las sumas: decode_save ya las comprobó
+        out = bytearray(save)
+        for start, _ in data.BLOCKS:
+            out[start - 8:start - 4] = bytes(4)
+        return bytes(out)
+
+    def test_applies_to_a_copy_and_leaves_the_normal_card(self):
+        before = self.normal.read_bytes()
+        self.zip()
+        self.assertEqual(self.run_mod(), [str(self.card()), "liga", ""])
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(self.new))
+        self.assertEqual((self.card() / SAVE).parent.joinpath("icon.sys").read_bytes(), b"icono")
+        self.assertEqual(self.normal.read_bytes(), before)
+        (self.mods / "liga.zip").unlink()
+        self.assertEqual(self.run_mod(), ["", "", ""])
+        self.assertEqual(self.normal.read_bytes(), before)
+
+    def test_keeps_what_the_player_saves_with_the_mod(self):
+        self.zip()
+        self.run_mod()
+        played = bytearray(self.new)
+        played[14288] ^= 0xFF
+        self.put(self.card() / SAVE, played)
+        self.run_mod()
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(bytes(played)))
+
+    def test_a_new_version_is_applied_again(self):
+        self.zip()
+        self.run_mod()
+        newer = bytearray(self.old)
+        newer[37116 + 124 * 20] ^= 1
+        self.zip(new=bytes(newer))
+        self.run_mod()
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(bytes(newer)))
+
+    def test_without_a_save_waits_for_the_game_to_create_it(self):
+        shutil.rmtree(self.disc / "mc0")
+        self.zip()
+        self.assertEqual(self.run_mod(), [str(self.card()), "liga", ""])
+        self.assertFalse((self.card() / SAVE).exists())
+        self.put(self.card() / SAVE, self.old)
+        self.run_mod()
+        self.assertTrue(self.read(self.card() / SAVE) == self.plain(self.new))
+
+    def test_bad_files_do_not_stop_the_game(self):
+        before = self.normal.read_bytes()
+        self.zip()
+        good = (self.mods / "liga.zip").read_bytes()
+        cases = {"vacío": b"", "cortado": good[:len(good) // 2], "dañado": good[:120] + b"\xff\xff\xff" + good[123:]}
+        for name, raw in cases.items():
+            with self.subTest(name):
+                (self.mods / "liga.zip").write_bytes(raw)
+                card, _, error = self.run_mod()
+                self.assertEqual(card, "")
+                self.assertTrue(error)
+        for at, size in ((0, 4), (37116 - 8, 4), (data.SAVE_SIZE - 4, 8), (0xFFFFFFF0, 32), (657956 - 4, 8)):
+            with self.subTest(at):
+                mod.write(self.mods / "liga.zip", "liga", [(at, bytes(size))])
+                self.assertIn("fuera de los datos", self.run_mod()[2])
+        with zipfile.ZipFile(self.mods / "liga.zip", "w") as z:
+            z.writestr("../../mc0/x", b"hola")
+        self.assertIn("le falta", self.run_mod()[2])
+        self.assertEqual(self.normal.read_bytes(), before)
+        self.assertFalse((self.card() / SAVE).exists())
+
+    def test_damaged_save_or_other_disc(self):
+        self.zip()
+        raw = bytearray(self.normal.read_bytes())
+        raw[37116] ^= 1
+        self.normal.write_bytes(raw)
+        self.assertIn("dañada", self.run_mod()[2])
+        plain = bytearray(self.old)
+        struct.pack_into("<H", plain, 677202 + 364 * 153, 7)
+        self.put(self.normal, plain)
+        self.assertIn("no es de este disco", self.run_mod()[2])
+
+
+if __name__ == "__main__":
+    unittest.main()

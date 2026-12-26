@@ -1,6 +1,7 @@
 // Ejecutable de PES6 recompilado. Basado en ps2xRuntime/src/main.cpp (PS2Recomp v0.4).
 // Uso: pes6 <ruta a SLES_542.03> [ruta al ISO]
 //   Los archivos del disco se sirven desde la carpeta del ELF; con ISO, también las lecturas por sector.
+#include "mods.h"
 #include "overrides/pes6_online.h"
 #include "ps2_runtime.h"
 #if __has_include("register_functions.h")  // PS2Recomp v0.4; upstream llena la tabla densa al cargar
@@ -151,6 +152,21 @@ int main(int argc, char *argv[]) {
             PS2Runtime::setIoPaths(paths);
             std::cout << "[pes6] cdImage = " << paths.cdImage << std::endl;
         }
+        if (!std::getenv("PES6_ONLINE_MATCH")) {  // el partido online no usa tarjeta: ahí todos juegan con los datos del disco
+            const char *folder = std::getenv("PES6_MODS");
+            const pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
+            if (!mod.error.empty()) {
+                std::cout << "[mods] " << mod.name << ": " << mod.error << "; se juega sin el mod" << std::endl;
+#if defined(__ANDROID__)
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ".").c_str(), nullptr);
+#endif
+            } else if (!mod.card.empty()) {
+                PS2Runtime::IoPaths paths = PS2Runtime::getIoPaths();
+                paths.mcRoot = mod.card;
+                PS2Runtime::setIoPaths(paths);
+                std::cout << "[mods] " << mod.name << ": tarjeta " << mod.card << std::endl;
+            }
+        }
         runtime.run();
         std::cout.flush();
         std::cerr.flush();
@@ -223,6 +239,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
     std::filesystem::create_directories(disc / "mc0", ec);
     std::filesystem::create_directories(disc / "mc1", ec);
+    std::filesystem::create_directories(dir / "mods", ec);  // aquí se deja el .zip del mod
+    setenv("PES6_MODS", (dir / "mods").c_str(), 0);
     chdir(disc.c_str());
     // Mando por archivo (máscara hex, ver ps2_pad.cpp): permite manejar el juego por adb sin mando conectado.
     const std::string pad = (dir / "pad.txt").string();
