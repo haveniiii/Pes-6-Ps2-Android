@@ -102,8 +102,9 @@ El detalle de bits está en `player()`. Ronaldinho sale 26 años, 181 cm, 80 kg,
 ## Nombres
 
 - Jugador: 15 letras. Club: 48 bytes en UTF-8 y sigla de 3. Estadio y liga: 60 bytes.
-- El disco usa estas letras especiales en jugadores: `ÁÅÉÓÖÜàáâãäåæçèéëíïñòóôöúüý`. Otras, como `ć š č ø ğ ı ł`, no aparecen: no está probado que
-  la letra del juego las dibuje.
+- El disco usa estas letras especiales en jugadores: `ÁÅÉÓÖÜàáâãäåæçèéëíïñòóôöúüý`.
+- Vistas en el juego: también dibuja `ć ł Ż ę ń ś ź œ ß`. **No dibuja** `č š đ ž ø ř ı ş ğ İ`: deja un hueco o nada. En la lista de
+  diciembre de 2026 las llevan 235 de 4.600 jugadores, contando sus otras formas (`Š Č Ž Đ Ø Ş`, sin probar); hay que cambiarlas por la letra simple.
 
 ## Partida de opciones
 
@@ -226,13 +227,13 @@ ejecutó. En el disco, el ejecutable, los `.ovl`, los jugadores y las camisetas 
 desde 6924, casi todos de estadio) y 59 de `E_TEXT`. **Todo lo de equipos está en la partida**, que `decode_save()` abre con sus sumas correctas:
 
 - **Camisetas:** los 27 clubes sin una propia tienen editado su registro (763804 / 786332), con diseños y colores del editor del juego. No hay texturas
-  nuevas. También editó así el lugar 166, que sí tiene camiseta en el disco (pasó de Bayern a Shakhtar): falta ver en el juego cuál de las dos se dibuja.
+  nuevas. También editó así el lugar 166, que sí tiene camiseta en el disco (pasó de Bayern a Shakhtar). Vale la editada: ver la prueba de abajo.
 - **Marcas de las camisetas:** desde 876620, 80 lugares de 608 bytes; usa 79 (el original, 10).
 - **Escudos:** desde 911144, 164 bytes de índice y 50 lugares de 5.184 bytes; en cada uno cabe un escudo de 128 colores o dos de 16 (2.176 cada uno, según
   los editores de PC). Los clubes usan 49 escudos propios, con números desde 292 (grandes) y 342 (chicos) en el campo +60 del club.
 - **Clubes:** reescribe nombre y sigla en 751472, 26 nombres de estadio y las ligas. Cambia 1.477 nombres de jugador y 39 plantillas. Puso la Bundesliga en
   186–203.
-- **Letras:** además de las del disco usa `ß ê Ç ć ł Ż` en jugadores; indica que se pueden escribir, pero falta verlas dibujadas. En la camiseta usa solo A–Z.
+- **Letras:** además de las del disco usa `ß ê Ç ć ł Ż` en jugadores (ver «Nombres»). En la camiseta usa solo A–Z.
 
 | | Partida de opciones | Disco |
 |---|---|---|
@@ -241,6 +242,29 @@ desde 6924, casi todos de estadio) y 59 de `E_TEXT`. **Todo lo de equipos está 
 | Cambios al programa | Ninguno | Lista de camisetas en el ejecutable |
 | Límite | 80 marcas; 50 escudos grandes o 100 chicos | El tamaño del disco |
 | Cuidado | Reemplaza las opciones de cada jugador | Hay que rehacer los archivos del disco |
+
+## Prueba en el juego: datos nuevos en una copia de la partida
+
+Hecha el 26-12-2026 en el Mac con la partida original copiada. Se cambiaron Real Madrid (153), Barcelona (143) y el lugar del Mallorca (154), que pasó a ser
+Elche CF. Los jugadores nuevos ocupan las fichas de relleno de los equipos 186–189, y los que salieron pasaron a esos equipos.
+
+- **Carga:** el juego lee la partida modificada sin avisos. Los nombres largos caben en la pizarra.
+- **Club nuevo:** Elche CF sale en Liga Española en Exhibition y en LEAGUE, con su nombre, su sigla y su plantilla. El escudo sigue siendo el del Mallorca: no se
+  cambió. La bandera de la tribuna también usa ese escudo.
+- **Camiseta:** la editada en la partida reemplaza a la del disco, en el menú y en la cancha.
+- **Alineación:** el juego toma los 11 primeros de la plantilla con la formación de 2006. Con las plantillas nuevas eso deja a jugadores fuera de lugar
+  (Mbappé de volante izquierdo, Dumfries de central): cada club necesita también su formación.
+- **Partidos:** tres Madrid–Barcelona completos de 10 minutos con cada juego de datos, máquina contra máquina en Regular. Todos llegaron al final.
+
+| | Resultados | Tiros por partido (los dos equipos) | Posesión del Madrid |
+|---|---|---|---|
+| Datos nuevos | 1–0, 0–0, 1–1 | 7,3 | 51, 50 y 56 % |
+| Originales | 0–0, 0–0, 0–0 | 7,7 | 50, 55 y 50 % |
+
+Son pocos partidos: muestran que el juego funciona igual, no que los niveles estén bien ajustados.
+
+**Cuidado al probar:** con `PS2X_UNTHROTTLED=1` desde el arranque, el juego no lee la partida y usa los datos del disco sin avisar (en `game.log` no aparece
+`BESLES`). Hay que preparar el partido a velocidad normal, congelarlo con `PS2X_SAVE` y cargarlo con `PS2X_LOAD` a toda velocidad.
 
 ## Fuentes
 
