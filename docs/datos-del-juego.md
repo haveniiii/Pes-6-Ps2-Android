@@ -242,7 +242,18 @@ Las variantes van cada 11 archivos; en el estadio 2 hay un salto de 15 entre la 
 
 ## Caras y pelo
 
-Por el contenido: caras en `0_TEXT` 1891–2937 y pelo en 4448–5316. Falta saber qué número de cara usa cada archivo.
+Por el contenido: caras en `0_TEXT` 1891–2937 y pelo en 4448–5316. 
+
+Archivo = primero de su grupo + número de cara (comprobado en el juego en los cuatro grupos de tipo 2; los de tipo 1 se deducen del orden y la cantidad):
+
+| Tipo | Piel 3 | Piel 2 | Piel 0 | Piel 1 |
+|---|---|---|---|---|
+| 1, especial | 1891 (26) | 1917 (40) | 1957 (201) | 2158 (126) |
+| 2, normal | 2284 (47) | 2331 (71) | 2402 (362) | 2764 (174) |
+
+Cada archivo son 3 partes, comprimidas con zlib: malla (cambia de una cara a otra), malla 2 y textura de 64×128 con 256 colores, sin entrelazar
+(paleta en +0x80 con el orden de PS2, píxeles en +0x480). La textura se puede reemplazar por una propia. Ojos, barba y pelo se dibujan aparte.
+Al escribir hay que conservar el tamaño anotado en la tabla del AFS: en la única prueba en que se cambió, el juego quedó en negro al abrir.
 
 ## Contraste con las plantillas de diciembre de 2026
 
