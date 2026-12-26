@@ -165,6 +165,22 @@ delanteros. Capitán: el real si es titular (138 de 177 equipos), si no el de m�
 - El lugar sale de una lista de 110 equipos en `0x3B1060`. Archivo = `5473 + 12 × lugar + 3 × camiseta`.
 - La cabecera viene enmascarada. `unpack_kit()` la deshace: se abrieron las 440 sin errores.
 - `0_TEXT` 1188–1890: diseños genéricos en gris para los demás equipos (deducido por la imagen).
+- **Camiseta editada (comprobado en el editor):** cada club tiene 4 uniformes de 62 bytes en su registro de 544, en este orden: arquero 1,
+  titular, arquero 2, suplente. Color = `0x8000 | r | g << 5 | b << 10`, cada uno de 0 a 31.
+
+| Byte | Qué es |
+|---|---|
+| 0–9 | 5 colores de la camiseta: base, pieza chica (cuello), mediana (mangas), grande 1 y grande 2 |
+| 10–17 | 4 colores del pantalón |
+| 18–23 | 3 colores de las medias: base y dos de adorno |
+| 24–29 | 3 colores del fondo del número (deducido) |
+| 30–41 | bordes y rellenos de nombre y número (32 y 36 relleno, 34 y 38 borde, deducido); 40 es el número del pantalón (comprobado) |
+| 42 | corte (1 en todas las mías) |
+| 43, 44, 45, 46 | diseño de la pieza chica, mediana (0–41), grande 1 y grande 2 (0–113, mismo catálogo). 0 es sin pieza |
+| 47, 48 | diseño del pantalón (deducido) y de las medias (1 borde arriba, 10 aros) |
+
+  Diseños grandes útiles: 51 línea en el pecho, 55 franja, 57 diagonal, 67 dos rayas, 69 tres, 70 cuatro, 72 rayas anchas, 75 rayas finas,
+  76 y 90 costados, 103 mangas, 109 mitad con manga, 111 mitad, 112 aros. Medianos: 6 puños, 16 tres rayas en la manga, 34 mangas, 40 mangas y hombros.
 - **Clubes sin camiseta propia:** 65–73, 75–83, 162, 163, 164, 168, 177, 178, 181, 182 y 183.
 - Selecciones con camiseta propia: República Checa, Inglaterra, Francia, Italia, Países Bajos, España, Suecia, Argentina, Japón, Corea del Sur y
   Australia.
