@@ -15,12 +15,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Entrada de la app: si falta el ISO, se copia el que trae la APK (PES6_ISO en tools/android_apk.sh) o se elige con el selector de Android y se copia a la carpeta de la app; si está, abre el juego. */
+/** Entrada de la app: si falta el ISO, se elige con el selector de Android y se copia a la carpeta de la app; si está, abre el juego. */
 public class IsoActivity extends Activity {
 
     private static final int PICK = 1;
-    private static final String DENTRO = "pes6.iso";
-    private static final long LIBRE = 7L << 29;  // la copia y la carpeta extraída: 3,5 GB
     private static final long MIN_BYTES = 1L << 30;  // el disco de PES6 pesa 1,6 GB: descarta de entrada un archivo equivocado
 
     private TextView text;
@@ -59,24 +57,6 @@ public class IsoActivity extends Activity {
         box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(credits);
         setContentView(box);
-        if (!trae()) return;
-        button.setText(Idioma.t("Reintentar", "Try again"));
-        button.setOnClickListener(v -> preparar());
-        preparar();
-    }
-
-    private boolean trae() {
-        try (InputStream in = getAssets().open(DENTRO, android.content.res.AssetManager.ACCESS_STREAMING)) { return true; } catch (IOException e) { return false; }
-    }
-
-    private void preparar() {
-        File dir = getExternalFilesDir(null);
-        if (dir == null || dir.getUsableSpace() < LIBRE) {
-            show(Idioma.t("Falta espacio libre: se necesitan 3,5 GB.", "Not enough free space: 3.5 GB are needed."), true);
-            return;
-        }
-        show(Idioma.t("Preparando el juego. Solo pasa la primera vez.", "Setting up the game. This only happens once."), false);
-        new Thread(() -> copy(null)).start();
     }
 
     @Override
@@ -95,8 +75,7 @@ public class IsoActivity extends Activity {
 
     private void copy(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
-        try (InputStream in = uri == null ? getAssets().open(DENTRO, android.content.res.AssetManager.ACCESS_STREAMING)
-                : getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
+        try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
             if (in == null) throw new IOException(Idioma.t("no se pudo abrir el archivo", "the file could not be opened"));
             byte[] buffer = new byte[1 << 20];
             long done = 0;

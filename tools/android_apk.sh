@@ -35,20 +35,11 @@ cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/li
    "$OUT/stage/lib/arm64-v8a/"
 "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" "$OUT/stage/lib/arm64-v8a/libmain.so"
 (cd "$OUT/stage" && zip -q base.apk classes.dex && zip -q -r base.apk lib)
-# APK con todo incluido (docs/apk-todo-en-uno.md): la ISO va sin comprimir. Solo para dispositivos propios: no se sube a ningún lado.
-APK=$OUT/pes6.apk
-if [ -n "${PES6_ISO:-}" ]; then
-    APK=$OUT/pes6-todo-en-uno.apk
-    [ "$(wc -c < "$PES6_ISO")" -lt 1900000000 ] || { echo "PARADA: la ISO pasa de 1,9 GB y la APK no sería instalable"; exit 1; }
-    mkdir -p "$OUT/stage/assets" && ln -sf "$(cd "$(dirname "$PES6_ISO")" && pwd)/$(basename "$PES6_ISO")" "$OUT/stage/assets/pes6.iso"
-    (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6.iso)
-fi
 
 KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-"$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$APK"
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$APK"
-rm "$OUT/stage/base.apk"
-ls -lh "$APK"
-if [ "${1:-}" = "--install" ]; then "$SDK/platform-tools/adb" install -r "$APK"; fi
+"$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$OUT/pes6.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$OUT/pes6.apk"
+ls -lh "$OUT/pes6.apk"
+if [ "${1:-}" = "--install" ]; then "$SDK/platform-tools/adb" install -r "$OUT/pes6.apk"; fi
