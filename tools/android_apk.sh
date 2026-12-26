@@ -18,8 +18,15 @@ javac -nowarn -source 11 -target 11 -classpath "$JAR" -d "$OUT/stage/classes" \
 [ -f "$OUT/stage/classes/org/ps2recomp/pes6/Pes6Activity.class" ] || { echo "PARADA: no compilo Pes6Activity"; exit 1; }
 "$BT/d8" --min-api 29 --release --lib "$JAR" --output "$OUT/stage" $(find "$OUT/stage/classes" -name '*.class')
 
+# Registros (docs/registros.md): el certificado y las direcciones de tu servidor; la versión ubica cada fallo.
+mkdir -p "$OUT/stage/assets"
+if [ -f "$ROOT/recomp/android/assets/registros.crt" ]; then cp "$ROOT"/recomp/android/assets/registros.* "$OUT/stage/assets/"
+else echo "AVISO: sin recomp/android/assets/registros.crt, esta APK no envía registros"; fi
+echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_party/PS2Recomp" describe --always --dirty=-mod 2>/dev/null || echo x)" \
+    > "$OUT/stage/assets/version.txt"
+
 "$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$ROOT/recomp/android/AndroidManifest.xml" \
-    --min-sdk-version 29 --target-sdk-version 35
+    --min-sdk-version 29 --target-sdk-version 35 -A "$OUT/stage/assets"
 cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \
    "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
    "$OUT/stage/lib/arm64-v8a/"

@@ -118,7 +118,7 @@ class Server(asyncio.DatagramProtocol):
             elif data[:4] == MAGIC and len(data) >= 5:
                 self.request(data[4], parse(data[5:]), addr)
         except Exception:  # un paquete malo nunca detiene el servidor
-            log.exception("paquete de %s:%d", *addr)
+            log.exception("paquete con error")
 
     def request(self, kind, kv, addr):
         now, c = self.clock(), self.clients.get(addr)
@@ -288,7 +288,7 @@ class Server(asyncio.DatagramProtocol):
             self.drop_code(c)
             self.drop_invites(c)
         m = host.match = guest.match = Match(host, guest)
-        log.info("partido %08x: %s contra %s, retardo %d", m.session, host.name, guest.name, m.delay)
+        log.info("partido %08x, retardo %d", m.session, m.delay)  # sin nombres ni IP: docs/registros.md
         for c in m.players:
             self.show_match(c)
         for room in {host.room, guest.room}:

@@ -11,6 +11,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />  <!-- WiFi o datos, para los registros -->
 
     <application android:label="PES6"
         android:appCategory="game"

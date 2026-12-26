@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Recibe los registros de errores, rendimiento y red de la app de PES6 PS2. Servicio aparte del de salas y del de PSP.
+
+  POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
+  POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
+
+Privacidad (docs/registros.md): solo se guardan los campos de CAMPOS, números o textos de una lista cerrada; el resto se
+descarta aunque la app lo mande. No se guarda ni se anota la IP. La carpeta de cada teléfono es un resumen de su número al
+azar, que es también lo que permite borrar. Se borra solo a los 30 días y hay un tope de espacio.
+
+    python3 registros.py --cert servidor.crt --key servidor.key [--dir DIR] [--port 27711]
+"""
+import argparse
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import ssl
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+DAYS, SWEEP_S = 30, 3600
+MAX_BODY, MAX_TOTAL, MAX_PER_PHONE, MIN_FREE = 384 << 10, 300 << 20, 300, 1 << 30
+MAX_THREADS, TIMEOUT_S, PER_MINUTE = 8, 10, 30
+
+log = logging.getLogger("registros")
+
+
+def num(low, high):
+    return lambda v: v if type(v) in (int, float) and low <= v <= high else None
+
+
+def text(pattern):
+    return lambda v: v if isinstance(v, str) and re.fullmatch(pattern, v, re.ASCII) else None
+
+
+def flag(v):
+    return v if isinstance(v, bool) else None
+
+
+def many(kind, n):
+    def check(v):
+        return [x for x in map(kind, v[:n]) if x is not None] if isinstance(v, list) else None
+    return check
+
+
+def group(fields):
+    def check(v):
+        if not isinstance(v, dict):
+            return None
+        out = {k: f(v[k]) for k, f in fields.items() if k in v}
+        return {k: x for k, x in out.items() if x is not None}
+    return check
+
+
+COUNT, MS, FPS = num(0, 2**32), num(0, 1e7), num(0, 1000)
+CAMPOS = group({
+    "v": num(1, 99), "sesion": text(r"[0-9a-f]{16}"), "tipo": text("juego|online"),
+    "apk": text(r"[0-9A-Za-z._+-]{1,60}"), "marca": text(r"[\w .+()-]{1,40}"), "modelo": text(r"[\w .+()-]{1,40}"),
+    "android": num(1, 999), "dur_s": COUNT, "vulkan": flag, "escena": many(num(0, 2**32), 3),
+    "cierre": group({"motivo": num(0, 99), "senal": num(-999, 999),
+                     "pila": many(group({"lib": text(r"[\w.+-]{1,60}\.so"), "pc": text("[0-9a-f]{1,16}")}), 32)}),
+    "partidos": many(group({"fps": many(FPS, 720), "peor_ms": many(MS, 720), "logica": many(FPS, 720), "perf": COUNT, "audio": COUNT}), 20),
+    "ultimos_fps": many(FPS, 24),
+    "red": many(group({"turno": COUNT, "ping": MS, "esperas": COUNT, "media": MS, "peor": MS, "directo": flag, "separado": flag}), 400),
+    "fin": text("fin|perdido|separado"), "turno_corte": COUNT,
+    "equipo": many(group({"s": COUNT, "temp": num(-50, 150), "bateria": num(0, 100), "cargando": flag, "termico": num(0, 9),
+                          "red": text("wifi|movil|otra|sin")}), 400),
+})
+
+
+class Store:
+    def __init__(self, root, clock=time.time, max_total=MAX_TOTAL):
+        self.root, self.clock, self.max_total = Path(root), clock, max_total
+        self.lock = threading.Lock()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def folder(self, phone):
+        return self.root / hashlib.sha256(phone.encode()).hexdigest()[:16]
+
+    def files(self):
+        return [(f, f.stat()) for f in self.root.glob("*/*.json")]
+
+    def save(self, raw):
+        """Un resumen más nuevo de la misma sesión reemplaza al anterior. Devuelve el código HTTP."""
+        phone = raw.get("telefono") if isinstance(raw, dict) else None
+        if not text("[0-9a-f]{32}")(phone):
+            return 400
+        report = CAMPOS(raw)
+        if "sesion" not in report or "tipo" not in report:
+            return 400
+        data = json.dumps(report, separators=(",", ":")).encode()
+        with self.lock:
+            folder = self.folder(phone)
+            path = folder / (report["sesion"] + ".json")
+            if not path.exists() and folder.is_dir() and sum(1 for _ in folder.glob("*.json")) >= MAX_PER_PHONE:
+                return 429
+            if sum(s.st_size for _, s in self.files()) + len(data) > self.max_total or shutil.disk_usage(self.root).free < MIN_FREE:
+                return 507
+            folder.mkdir(exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+        return 204
+
+    def forget(self, raw):
+        phone = raw.get("telefono") if isinstance(raw, dict) else None
+        if not text("[0-9a-f]{32}")(phone):
+            return 400
+        with self.lock:
+            shutil.rmtree(self.folder(phone), ignore_errors=True)
+            return 500 if self.folder(phone).exists() else 204
+
+    def sweep(self):
+        with self.lock:
+            for f, s in self.files():
+                if self.clock() - s.st_mtime > DAYS * 86400:
+                    f.unlink()
+            for d in self.root.iterdir():
+                if d.is_dir() and not any(d.iterdir()):
+                    d.rmdir()
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = TIMEOUT_S
+    server_version, sys_version = "registros", ""
+
+    def setup(self):
+        self.request.settimeout(TIMEOUT_S)
+        if isinstance(self.request, ssl.SSLSocket):
+            self.request.do_handshake()  # aquí y no al aceptar: un cliente mudo no frena a los demás
+        super().setup()
+
+    def answer(self, code):
+        self.close_connection = True
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    def do_POST(self):
+        action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget}.get(self.path)
+        length = self.headers.get("Content-Length", "")
+        if action is None:
+            return self.answer(404)
+        if not length.isdecimal() or len(length) > 9 or int(length) > MAX_BODY:
+            return self.answer(413)
+        if not self.server.allow(self.client_address[0]):
+            return self.answer(429)
+        try:
+            raw = json.loads(self.rfile.read(int(length)))
+        except (ValueError, RecursionError):
+            return self.answer(400)
+        self.answer(action(raw))
+
+    def log_message(self, *_):  # la de fábrica anota la IP
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, store):
+        super().__init__(addr, Handler)
+        self.store, self.slots = store, threading.BoundedSemaphore(MAX_THREADS)
+        self.minute, self.seen = 0, {}  # pedidos por IP en este minuto; solo en memoria
+        self.seen_lock = threading.Lock()
+
+    def allow(self, ip):
+        with self.seen_lock:
+            now = int(time.monotonic() // 60)
+            if now != self.minute:
+                self.minute, self.seen = now, {}
+            self.seen[ip] = self.seen.get(ip, 0) + 1
+            return self.seen[ip] <= PER_MINUTE
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):  # sin la IP
+        import sys
+        e = sys.exc_info()[1]
+        if not isinstance(e, OSError):  # cortes y saludos TLS fallidos son normales en internet
+            log.error("error interno: %s", type(e).__name__)
+
+
+def serve(addr, store, cert, key):
+    server = Server(addr, store)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    return server
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=27711)
+    ap.add_argument("--dir", default=os.environ.get("STATE_DIRECTORY", "registros"))
+    ap.add_argument("--cert", required=True)
+    ap.add_argument("--key", required=True)
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    store = Store(a.dir)
+
+    def sweeper():
+        while True:
+            try:
+                store.sweep()
+            except OSError as e:
+                log.error("no se pudo limpiar: %s", type(e).__name__)
+            time.sleep(SWEEP_S)
+
+    threading.Thread(target=sweeper, daemon=True).start()
+    server = serve((a.host, a.port), store, a.cert, a.key)
+    log.info("escucho en %s:%d", a.host, a.port)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

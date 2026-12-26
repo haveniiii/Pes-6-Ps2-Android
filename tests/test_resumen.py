@@ -1,0 +1,125 @@
+"""Resumen de los registros: qué sale de un pes6.log, y que nada privado pase. Compila Resumen.java con el JDK."""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "server"))
+import registros  # noqa: E402
+
+pytestmark = pytest.mark.skipif(shutil.which("javac") is None, reason="sin JDK")
+
+MAIN = """package org.ps2recomp.pes6;
+import java.io.*;
+public class Main {
+    public static void main(String[] a) throws Exception {
+        StringBuilder out = new StringBuilder("{\\"v\\":1");
+        Resumen.campo(out, "modelo", Resumen.limpio(a[3], 40));
+        try (BufferedReader r = new BufferedReader(new FileReader(a[0]))) { Resumen.juego(r, out); }
+        try (BufferedReader r = new BufferedReader(new FileReader(a[1]))) { Resumen.equipo(r, out); }
+        StringBuilder frames = new StringBuilder();
+        try (InputStream in = new FileInputStream(a[2])) { Resumen.pila(in, frames); } catch (IOException e) { frames.setLength(0); }
+        System.out.print(out.append(",\\"cierre\\":{\\"motivo\\":5").append(frames).append("}}"));
+    }
+}
+"""
+
+LOG = """[pes6] extrayendo "/storage/emulated/0/Android/data/x/files/haveniiii.iso" -> "/x"
+[online] codigo K7M4Q2
+[net] mando 1, espero al rival
+[cuadros] dibujados/s=30.0 saltados/s=0.0 tris_descartados/cuadro=0 lentos(>25ms)=9 peor=400ms
+[pes6] escena 8/1/2
+[pes6] logica/s=59.9 saltos=0 reloj=4
+[cuadros] dibujados/s=59.5 saltados/s=0.0 tris_descartados/cuadro=12 lentos(>25ms)=1 peor=33ms
+[perf] vsync=600 guest_vps=59.9 host_fps=60.0 game_fps=59.5 black_frames=0 last_black(tick=0 dispfbp=0x0 srcfbp=0x0) audio_rate=48000 audio_underruns=+2 audio_dropped_frames=+0
+[net] turno=599 ping=31.5ms esperas=4/600 espera_media=0.10ms peor=12.0ms directo
+[net] turno=1199 ping=310.0ms esperas=40/600 espera_media=1.25ms peor=99.0ms por el servidor SEPARADOS
+[pad] turno=1200 7fff Pepe 192.168.1.20
+[net] los partidos se separaron en el turno 1201
+[online] fin del partido: separado
+[pes6] escena 5/0/0
+[cuadros] dibujados/s=60.0 saltados/s=0.0 tris_descartados/cuadro=0 lentos(>25ms)=0 peor=17ms
+nombre=haveniiii rival=Pepe 10.0.0.7:5001
+"""
+TEL = "sesion 0123456789abcdef 4242\n4 31.5 80 0 0 wifi\n34 39.0 79 1 2 movil\n64 40.0 78 0 0 haveniiii\n"
+
+
+def varint(n):
+    out = b""
+    while n > 127:
+        out, n = out + bytes([n & 127 | 128]), n >> 7
+    return out + bytes([n])
+
+
+def field(n, v):
+    if isinstance(v, int):
+        return varint(n << 3) + varint(v)
+    return varint(n << 3 | 2) + varint(len(v)) + v
+
+
+def frame(pc, path):
+    return field(4, field(1, pc) + field(4, b"secreto") + field(6, path))
+
+
+TOMBSTONE = (field(6, 77) + field(14, b"abort haveniiii")
+             + field(16, field(1, 76) + field(2, frame(1, b"/otra.so")))
+             + field(16, field(1, 77) + field(2, field(2, b"hilo") + frame(0xABC123, b"/data/app/~~x==/lib/arm64/libmain.so") + frame(0x10, b"/data/user/haveniiii"))))
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    d = tmp_path_factory.mktemp("resumen")
+    (d / "Main.java").write_text(MAIN)
+    subprocess.run(["javac", "-source", "11", "-target", "11", "-nowarn", "-d", d, d / "Main.java",
+                    ROOT / "recomp/android/java/org/ps2recomp/pes6/Resumen.java"], check=True, capture_output=True)
+
+    def go(log=LOG, tel=TEL, tomb=TOMBSTONE, model="Redmi 12"):
+        for name, data in (("log", log.encode()), ("tel", tel.encode()), ("tomb", tomb)):
+            (d / name).write_bytes(data)
+        r = subprocess.run(["java", "-cp", d, "org.ps2recomp.pes6.Main", d / "log", d / "tel", d / "tomb", model], check=True, capture_output=True)
+        return r.stdout.decode()
+    return go
+
+
+def test_resumen(run):
+    got = json.loads(run())
+    assert got == {
+        "v": 1, "modelo": "Redmi 12", "vulkan": True, "escena": [5, 0, 0], "ultimos_fps": [30.0, 59.5, 60.0],
+        "partidos": [{"perf": 1, "audio": 2, "fps": [59.5], "peor_ms": [33], "logica": [59.9]}],
+        "red": [{"turno": 599, "ping": 31.5, "esperas": 4, "media": 0.1, "peor": 12.0, "directo": True, "separado": False},
+                {"turno": 1199, "ping": 310.0, "esperas": 40, "media": 1.25, "peor": 99.0, "directo": False, "separado": True}],
+        "turno_corte": 1201, "fin": "separado", "dur_s": 34,
+        "equipo": [{"s": 4, "temp": 31.5, "bateria": 80, "cargando": False, "termico": 0, "red": "wifi"},
+                   {"s": 34, "temp": 39.0, "bateria": 79, "cargando": True, "termico": 2, "red": "movil"}],
+        "cierre": {"motivo": 5, "pila": [{"pc": "abc123", "lib": "libmain.so"}, {"pc": "10"}]}}
+
+
+def test_nada_privado(run):
+    out = run(model='Red"mi\n12\\')
+    json.loads(out)
+    for secret in ("haveniiii", "Pepe", "K7M4Q2", "192.168", "10.0.0", "7fff", "storage", "data", "secreto", "abort"):
+        assert secret not in out
+
+
+def test_el_servidor_acepta_todo_lo_que_sale(run):
+    got = json.loads(run())
+    assert registros.CAMPOS(got) == got
+
+
+def test_cortado_vacio_y_largo(run):
+    for n in range(0, len(TOMBSTONE), 7):
+        json.loads(run(tomb=TOMBSTONE[:n])) if n < 40 else None
+    assert "partidos" not in json.loads(run(log="", tel=""))
+    match = LOG[LOG.index("[cuadros]"):LOG.index("[pad]")]
+    big = json.loads(run(log=(match * 50 + "[pes6] escena 5/0/0\n") * 25, tel="".join("%d 39.0 79 1 2 movil\n" % i for i in range(3000))))
+    assert len(big["partidos"]) == 20 and len(big["red"]) == 400 and len(big["equipo"]) <= 400 and big["dur_s"] == 2999
+
+
+def test_lo_mas_largo_cabe_en_el_servidor(run):
+    window = "".join(x + "\n" for x in LOG.splitlines() if x.startswith(("[cuadros]", "[pes6] logica", "[net] turno")))
+    out = run(log=("[pes6] escena 8/1/2\n" + window * 210 + "[pes6] escena 5/0/0\n") * 20)
+    assert len(out) < registros.MAX_BODY

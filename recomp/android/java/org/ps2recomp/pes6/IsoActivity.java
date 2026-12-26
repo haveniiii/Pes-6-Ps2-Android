@@ -97,7 +97,9 @@ public class IsoActivity extends Activity {
     }
 
     private void play() {
-        startActivity(new Intent(this, Pes6Activity.class));
-        finish();
+        Registros.preguntar(this, () -> {
+            startActivity(new Intent(this, Pes6Activity.class));
+            finish();
+        });
     }
 }

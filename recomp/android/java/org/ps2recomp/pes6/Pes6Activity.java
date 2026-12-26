@@ -72,6 +72,7 @@ public class Pes6Activity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         try { Os.setenv("PS2X_LOBBY", LOBBY, false); } catch (ErrnoException e) { Log.e(TAG, "PS2X_LOBBY", e); }
+        Registros.abrir(this, this instanceof MatchActivity ? "partido" : "pes6");  // antes de que el nativo vacíe el registro
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         OverlayView overlay = new OverlayView(this, getExternalFilesDir(null));
@@ -82,6 +83,18 @@ public class Pes6Activity extends SDLActivity {
             addContentView(overlay, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Registros.seguir(this);
+    }
+
+    @Override
+    protected void onPause() {
+        Registros.pausar();
+        super.onPause();
     }
 
     /** pes6_online_match.cpp: abre el partido online en su propio proceso; vars = "CLAVE=valor". */
@@ -348,10 +361,14 @@ public class Pes6Activity extends SDLActivity {
         private static final String[] ED_BTN = {"-", "+", "RESTABLECER", "CAMARA", "BORDE", "LISTO"};
         private static final String[] CAM_NAME = {"CAMARA NORMAL", "CAMARA LEJANA", "CAMARA MUY LEJANA"};
         private static final float[] ED_X = {0.04f, 0.11f, 0.23f, 0.45f, 0.70f, 0.90f}, ED_W = {0.035f, 0.035f, 0.10f, 0.13f, 0.13f, 0.07f};
+        // Segunda fila: el permiso de los registros (Registros.java). No en el partido online: el aviso lo taparía.
+        private static final float REG_X = 0.45f, REG_Y = 0.19f, REG_W = 0.12f;
+        private final boolean online = getContext() instanceof MatchActivity;
         private int cam = 0;
         private boolean edgeRun = true;
         private int edHit(float x, float y) {
             final float h = getHeight(), w = getWidth();
+            if (!online && Math.abs(y - REG_Y * h) < 0.045f * h && Math.abs(x - REG_X * w) < REG_W * h * 1.6f) return ED_BTN.length;
             if (Math.abs(y - 0.09f * h) > 0.05f * h) return -1;
             for (int i = 0; i < ED_BTN.length; i++)
                 if (Math.abs(x - ED_X[i] * w) < ED_W[i] * h * 1.6f + 0.01f * h) return i;
@@ -393,6 +410,7 @@ public class Pes6Activity extends SDLActivity {
                 final int b = edHit(x, y);
                 if (b >= 0) {
                     if (b == 5) { editing = false; sel = -1; layoutSave(); }
+                    else if (b == ED_BTN.length) Registros.ajustes((android.app.Activity) getContext());
                     else if (b == 3) { cam = (cam + 1) % 3; layoutPush(); }
                     else if (b == 4) { edgeRun = !edgeRun; if (sel == C_DASH) sel = -1; layoutPush(); }
                     else if (b == 2) { for (float[] l : lay) l[0] = -1f; sel = -1; }
@@ -704,9 +722,10 @@ public class Pes6Activity extends SDLActivity {
         }
 
         private void editorBar(Canvas cv) {
-            final float h = getHeight(), w = getWidth(), y = 0.09f * h;
-            for (int i = 0; i < ED_BTN.length; i++) {
-                final float hw = ED_W[i] * h * 1.6f, hh = 0.035f * h, x = ED_X[i] * w;
+            final float h = getHeight(), w = getWidth();
+            for (int i = 0; i < ED_BTN.length + (online ? 0 : 1); i++) {
+                final boolean reg = i == ED_BTN.length;
+                final float hw = (reg ? REG_W : ED_W[i]) * h * 1.6f, hh = 0.035f * h, x = (reg ? REG_X : ED_X[i]) * w, y = (reg ? REG_Y : 0.09f) * h;
                 p.setShader(null);
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(argb(0.62f, 0.030f, 0.070f, 0.072f));
@@ -721,7 +740,7 @@ public class Pes6Activity extends SDLActivity {
                     cv.drawLine(x - 0.45f * hh, y, x + 0.45f * hh, y, p);
                     if (i == 1) cv.drawLine(x, y - 0.45f * hh, x, y + 0.45f * hh, p);
                 } else {
-                    label(cv, x, y, 0.024f * h, hw * 1.8f, i == 3 ? CAM_NAME[cam] : i == 4 ? (edgeRun ? "CORRER AL BORDE" : "CORRER CON DASH") : ED_BTN[i], 1f);
+                    label(cv, x, y, 0.024f * h, hw * 1.8f, i == 3 ? CAM_NAME[cam] : i == 4 ? (edgeRun ? "CORRER AL BORDE" : "CORRER CON DASH") : reg ? "REGISTROS" : ED_BTN[i], 1f);
                 }
             }
         }
