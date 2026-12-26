@@ -24,7 +24,8 @@ import java.nio.channels.FileChannel;
 
 /**
  * Entrada de la app. La primera vez pide la copia del juego con un solo botón, revisa que sea la correcta y que haya espacio, y la
- * copia a la carpeta de la app; desde ahí abre directo. La app no trae el juego ni dice de dónde sacarlo.
+ * copia a la carpeta de la app; desde ahí abre directo. La app no trae el juego ni dice de dónde sacarlo; solo la APK PERSONAL, que no
+ * se comparte, lo lleva dentro (Dentro.java) y lo prepara sola.
  */
 public class IsoActivity extends Activity {
 
@@ -65,6 +66,15 @@ public class IsoActivity extends Activity {
         box.addView(bar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(this, 16)));
         button = Estilo.boton(this, Idioma.t("ELEGIR MI COPIA", "CHOOSE MY COPY"), true, v -> elegir());
         box.addView(button);
+        if (Dentro.hay(getPackageCodePath())) preparar();
+    }
+
+    private void preparar() {
+        ((TextView) button).setText(Idioma.t("REINTENTAR", "TRY AGAIN"));
+        button.setOnClickListener(v -> preparar());
+        button.setVisibility(View.GONE);
+        text.setText(Idioma.t("Preparando el juego...", "Setting up the game..."));
+        new Thread(() -> copiar(null)).start();
     }
 
     private void elegir() {
@@ -125,11 +135,12 @@ public class IsoActivity extends Activity {
 
     private void copiar(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
+        try (Dentro own = uri == null ? Dentro.abrir(getPackageCodePath()) : null;
+             InputStream in = own != null ? own.in : getContentResolver().openInputStream(uri)) {
             if (in == null || dir == null) throw new Problema(Idioma.t("No se pudo abrir ese archivo.", "That file could not be opened."));
-            Disco disc = revisar(uri);
+            Disco disc = own != null ? null : revisar(uri);
             if (disc != null && disc.tipo != Disco.Tipo.CORRECTO) throw new Problema(motivo(disc));
-            long total = largo(uri);
+            long total = own != null ? own.largo : largo(uri);
             if (total >= 0 && total < MIN_BYTES) throw new Problema(incompleto());
             part.delete();
             long need = 2 * Math.max(total, MIN_BYTES) + MARGEN, free = dir.getUsableSpace();  // la copia y la carpeta extraída
