@@ -37,8 +37,8 @@ class LoadingView extends View {
     LoadingView(Context context, String rival, boolean isHome) {
         super(context);
         this.rival = rival;
-        home = isHome ? "TÚ" : rival;
-        away = isHome ? rival : "TÚ";
+        home = isHome ? Idioma.t("TÚ", "YOU") : rival;
+        away = isHome ? rival : Idioma.t("TÚ", "YOU");
         setContentDescription(Idioma.t("Preparando el partido contra ", "Preparing the match against ") + rival);
     }
 
@@ -47,13 +47,19 @@ class LoadingView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         if (w <= 0 || h <= 0) return;
-        back = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888);  // es difuso: la mitad basta
+        back = fondo(w, h);
+    }
+
+    /** El fondo dorado con cintas; también es el de Estilo. */
+    static Bitmap fondo(int w, int h) {
+        Bitmap back = Bitmap.createBitmap(Math.max(1, w / 2), Math.max(1, h / 2), Bitmap.Config.ARGB_8888);  // es difuso: la mitad basta
         Canvas c = new Canvas(back);
         c.scale(h / 2160f, h / 2160f);
         paintBack(c, w * 1080f / h);
+        return back;
     }
 
-    private void paintBack(Canvas c, float w) {
+    private static void paintBack(Canvas c, float w) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(0, 0, w * .25f, 1080, new int[] {0xFFF8E7B4, 0xFFEBC583, 0xFFCF9650, 0xFF8F5A2C}, new float[] {0, .35f, .7f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, 1080, p);

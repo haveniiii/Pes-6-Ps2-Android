@@ -8,10 +8,7 @@ import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
-import android.view.Gravity;
-import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -80,21 +77,8 @@ final class Acceso {
     }
 
     private static void pantalla(Activity a, String message, Runnable retry) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        TextView text = new TextView(a);
-        text.setGravity(Gravity.CENTER);
-        text.setTextSize(20);
-        text.setPadding(48, 0, 48, 48);
-        text.setText(message);
-        box.addView(text);
-        if (retry != null) {
-            Button b = new Button(a);
-            b.setText(Idioma.t("Volver a comprobar", "Check again"));
-            b.setOnClickListener(v -> retry.run());
-            box.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
-        a.setContentView(box);
+        LinearLayout box = Estilo.pagina(a, "PES6", "", "");
+        box.addView(Estilo.bloque(a, Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), message));
+        if (retry != null) box.addView(Estilo.boton(a, Idioma.t("VOLVER A COMPROBAR", "CHECK AGAIN"), true, v -> retry.run()));
     }
 }

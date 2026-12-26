@@ -49,22 +49,19 @@ public class IsoActivity extends Activity {
         String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
         if (isos != null && isos.length > 0) { play(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout box = Estilo.pagina(this);
-        box.addView(Estilo.texto(this, Idioma.t("Falta tu copia del juego", "Your copy of the game is needed"), 24, Estilo.WHITE, true));
-        text = Estilo.texto(this, Idioma.t(
-                "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso\n\nSe hace una sola vez. Después, la app abre directo.",
-                "Choose the file of your PS2 PES6 on this phone. It ends in .iso\n\nYou only do this once. After that, the app opens straight away."), 16, Estilo.WHITE, false);
-        text.setPadding(0, Estilo.dp(this, 12), 0, Estilo.dp(this, 18));
-        box.addView(text);
+        LinearLayout box = Estilo.pagina(this, Idioma.t("PRIMER INICIO", "FIRST START"), "",
+                Idioma.t("Se hace una sola vez. Después, la app abre directo.", "You only do this once. After that, the app opens straight away."));
+        LinearLayout panel = Estilo.bloque(this, Idioma.t("FALTA TU COPIA DEL JUEGO", "YOUR COPY OF THE GAME IS NEEDED"), Idioma.t(
+                "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso",
+                "Choose the file of your PS2 PES6 on this phone. It ends in .iso"));
+        text = (TextView) panel.getChildAt(1);
+        box.addView(panel);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setProgressTintList(ColorStateList.valueOf(Estilo.GOLD));
         bar.setVisibility(View.GONE);
         box.addView(bar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(this, 16)));
         button = Estilo.boton(this, Idioma.t("ELEGIR MI COPIA", "CHOOSE MY COPY"), true, v -> elegir());
         box.addView(button);
-        TextView credits = Estilo.texto(this, Idioma.HD_TEXT, 11, Estilo.SOFT, false);
-        credits.setPadding(0, Estilo.dp(this, 18), 0, 0);
-        box.addView(credits);
     }
 
     private void elegir() {
@@ -160,7 +157,7 @@ public class IsoActivity extends Activity {
             bar.setMax(1000);
             if (total > 0) bar.setProgress((int) (done * 1000 / total));
             text.setText(Idioma.t("Copia correcta. Guardándola en la app", "Correct copy. Saving it in the app") + (total > 0 ? ": " + done * 100 / total + " %" : "...")
-                    + "\n\n" + Idioma.t("No cierres la app.", "Do not close the app."));
+                    + "\n" + Idioma.t("No cierres la app.", "Do not close the app."));
         });
     }
 
