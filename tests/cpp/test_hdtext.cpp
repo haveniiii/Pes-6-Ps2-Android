@@ -25,14 +25,15 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 16; ++i) clut[i] = i < 8 ? 0x00FFFFFFu | uint32_t(i * 128 / 7) << 24 : 0x80000000u;
     std::vector<uint8_t> page(W * H);
     std::vector<uint32_t> out(size_t(W) * H * kZoom * kZoom);
-    const auto alpha = [&](int x, int y) { return out[size_t(y * kZoom + 2) * W * kZoom + x * kZoom + 2] >> 24; };
+    const auto at = [&](int x, int y) { return out[size_t(y * kZoom + kZoom / 2) * W * kZoom + x * kZoom + kZoom / 2]; };
+    const auto alpha = [&](int x, int y) { return at(x, y) >> 24; };
     CHECK(!render(page.data(), W, H, clut, out.data()));  // página desconocida: la dibuja el juego
 
     for (int y = 4; y < 14; ++y) for (int x = 6; x < 9; ++x) page[y * W + x] = 7;  // una "l"
     note(1, packedOf(page).data(), W, H, {0, 0, 20, 20, 'l', true, true});
     CHECK(render(page.data(), W, H, clut, out.data()));
-    CHECK(alpha(7, 9) >= 126 && (out[size_t(38) * W * kZoom + 30] & 0xFFFFFFu) == 0xFFFFFFu);        // cuerpo blanco
-    CHECK(alpha(5, 9) >= 120 && (out[size_t(38) * W * kZoom + 5 * kZoom + 2] & 0xFFu) < 10u);         // contorno negro
+    CHECK(alpha(7, 9) >= 126 && (at(7, 9) & 0xFFFFFFu) == 0xFFFFFFu);        // cuerpo blanco
+    CHECK(alpha(5, 9) >= 120 && (at(5, 9) & 0xFFu) < 10u);         // contorno negro
     CHECK(alpha(2, 9) == 0 && alpha(16, 9) == 0);
 
     const std::vector<uint8_t> before = page;

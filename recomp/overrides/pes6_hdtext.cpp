@@ -144,7 +144,10 @@ uint64_t hashRect(const uint8_t *index, int stride, int x, int y, int w, int h) 
     return k;
 }
 
-struct Drawn { Plane body, ring; };
+struct Drawn {
+    Plane body;
+    std::vector<uint16_t> mix;  // cuerpo y contorno por píxel, un byte cada uno
+};
 constexpr size_t kMaxDrawn = 2048, kMaxStates = 1024;
 std::mutex g_lock;  // note() llega del hilo del juego y render() del que dibuja
 std::unordered_map<uint32_t, std::vector<Cell>> g_pages;    // por página del juego
@@ -164,7 +167,10 @@ const Drawn &menuLetter(const uint8_t *index, int stride, const Cell &c) {
                 disc.at(x, y) = n < 8 ? n / 7.0f : 0.0f;
             }
         if (!c.menu || !fitted(disc, c.code, it->second.body)) it->second.body = smooth(disc);
-        if (c.outline) it->second.ring = dilate(it->second.body);
+        const Plane &body = it->second.body, ring = c.outline ? dilate(body) : Plane(body.w, body.h);
+        it->second.mix.resize(body.v.size());
+        for (size_t i = 0; i < body.v.size(); ++i)
+            it->second.mix[i] = uint16_t(std::lround(body.v[i] * 255.0f) | std::lround(ring.v[i] * (1.0f - body.v[i]) * 255.0f) << 8);
     }
     return it->second;
 }
@@ -179,16 +185,23 @@ float channel(uint32_t c, int i) { return float((c >> (8 * i)) & 0xFFu); }
 // Cuerpo sobre contorno, con los colores de la paleta (el juego la recolorea por texto).
 void paintMenu(const Drawn &d, const Cell &c, int stride, const uint32_t *clut, uint32_t *out) {
     const uint32_t bodyColor = clut[7], ringColor = clut[8];
-    for (int y = 0; y < d.body.h; ++y)
+    uint32_t last = ~0u, color = 0;  // casi todo es fondo o cuerpo lleno: el color se repite
+    for (int y = 0; y < d.body.h; ++y) {
+        const uint16_t *mix = &d.mix[size_t(y) * d.body.w];
+        uint32_t *row = out + size_t(c.y * kZoom + y) * stride * kZoom + c.x * kZoom;
         for (int x = 0; x < d.body.w; ++x) {
-            const size_t i = size_t(y) * d.body.w + x;
-            const float b = d.body.v[i], o = c.outline ? d.ring.v[i] * (1.0f - b) : 0.0f, sum = b + o;
-            float px[4];
-            for (int k = 0; k < 3; ++k)  // lo transparente lleva el color vecino: el filtro no deja halo
-                px[k] = sum > 0.0f ? (channel(bodyColor, k) * b + channel(ringColor, k) * o) / sum : channel(c.outline ? ringColor : bodyColor, k);
-            px[3] = channel(bodyColor, 3) * b + channel(ringColor, 3) * o;
-            out[size_t(c.y * kZoom + y) * stride * kZoom + c.x * kZoom + x] = pack(px);
+            if (mix[x] != last) {
+                last = mix[x];
+                const float b = float(last & 255u) / 255.0f, o = float(last >> 8) / 255.0f, sum = b + o;
+                float px[4];
+                for (int k = 0; k < 3; ++k)  // lo transparente lleva el color vecino: el filtro no deja halo
+                    px[k] = sum > 0.0f ? (channel(bodyColor, k) * b + channel(ringColor, k) * o) / sum : channel(c.outline ? ringColor : bodyColor, k);
+                px[3] = channel(bodyColor, 3) * b + channel(ringColor, 3) * o;
+                color = pack(px);
+            }
+            row[x] = color;
         }
+    }
 }
 
 // Fuentes con paleta propia (degradados, borde incluido): se suaviza el alfa y se interpola el color.
@@ -202,7 +215,13 @@ void paintColor(const uint8_t *index, const Cell &c, int stride, const uint32_t 
             alpha.at(x, y) = a, top = std::max(top, a);
             for (int k = 0; k < 3; ++k) tint[k].at(x, y) = channel(v, k) * a;
         }
-    const Plane cut = smooth(alpha);
+    // La forma no cambia cuando el texto aparece o se desvanece: se recuerda por el alfa relativo.
+    uint64_t shape = hashStep(c.pixels, 0x636F6C6Full);
+    for (const float a : alpha.v) shape = hashStep(shape, uint64_t(top > 0.0f ? std::lround(a / top * 15.0f) : 0l));
+    if (g_drawn.size() >= kMaxDrawn) g_drawn.clear();
+    const auto [it, fresh] = g_drawn.try_emplace(shape);
+    if (fresh) it->second.body = smooth(alpha);
+    const Plane &cut = it->second.body;
     for (int y = 0; y < cut.h; ++y)
         for (int x = 0; x < cut.w; ++x) {
             const float u = (x + 0.5f) / kZoom, v = (y + 0.5f) / kZoom, a = alpha.bilinear(u, v);
@@ -264,8 +283,12 @@ bool render(const uint8_t *index, int w, int h, const uint32_t *clut, uint32_t *
     const std::lock_guard<std::mutex> hold(g_lock);
     const auto it = g_states.find(state);
     if (it == g_states.end()) return false;
-    for (int y = 0; y < h * kZoom; ++y)
-        for (int x = 0; x < w * kZoom; ++x) out[size_t(y) * w * kZoom + x] = clut[index[size_t(y / kZoom) * w + x / kZoom] & 15u];
+    const size_t wide = size_t(w) * kZoom;
+    for (int y = 0; y < h; ++y) {
+        uint32_t *row = out + size_t(y) * kZoom * wide;
+        for (int x = 0; x < w; ++x) std::fill_n(row + size_t(x) * kZoom, kZoom, clut[index[size_t(y) * w + x] & 15u]);
+        for (int j = 1; j < kZoom; ++j) std::memcpy(row + size_t(j) * wide, row, wide * 4u);
+    }
     for (const Cell &c : it->second)
         if (c.menu || c.outline) paintMenu(menuLetter(index, w, c), c, w, clut, out);
         else paintColor(index, c, w, clut, out);
