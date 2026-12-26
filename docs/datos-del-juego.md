@@ -189,6 +189,16 @@ delanteros. Capitán: el real si es titular (138 de 177 equipos), si no el de m�
 
   Diseños grandes útiles: 51 línea en el pecho, 55 franja, 57 diagonal (59 la contraria), 105 franja vertical al centro, 67 dos rayas, 69 tres, 70 cuatro, 72 rayas anchas, 75 rayas finas,
   76 y 90 costados, 103 mangas, 109 mitad con manga, 111 mitad, 112 aros. Medianos: 6 puños, 16 tres rayas en la manga, 34 mangas, 40 mangas y hombros.
+- **Imagen propia en la camiseta (comprobado en el editor y en un partido):** el archivo `+0` lleva tres copias de la tela, 512×256, 256×128 y 128×64;
+  las tres hay que cambiarlas. Cada bloque: cabecera de 128 bytes, 256 colores RGBA desde `+0x80` (orden de PS2, alfa 128 = opaco) y los puntos desde
+  `+0x480`, sin desordenar. La tercera va detrás de la segunda y usa su paleta. Los arqueros traen además los guantes (64×128).
+  - Zonas de la tela grande (x, y): pecho 70–250 × 0–93 con centro en 160, espalda 314–483 × 0–93, hombros 0–66 y 246–314 × 0–32, cuello 483–512 × 0–93,
+    pantalón 0–483 × 93–163, mangas 0–195 y 195–389 × 163–256 (el puño en y 163, de cabeza), medias 389–512 × 163–256 (el borde de arriba a la derecha),
+    parche de la manga izquierda 483–512 × 113–134. En el pecho un punto se ve unas 2,9 veces más alto que ancho.
+  - El archivo `+1` trae los números con tres paletas de 16 colores (la primera es la camiseta y la segunda el pantalón; la tercera no se sabe) y `+2` las letras con una.
+    La paleta empieza 64 bytes después de cada bloque.
+  - Lo comprimido puede llegar hasta el fin del sector de 2.048 bytes sin tocar la tabla del AFS.
+  - Solo se ve si el registro del club en la partida está sin editar.
 - **Clubes sin camiseta propia:** 65–73, 75–83, 162, 163, 164, 168, 177, 178, 181, 182 y 183.
 - Selecciones con camiseta propia: República Checa, Inglaterra, Francia, Italia, Países Bajos, España, Suecia, Argentina, Japón, Corea del Sur y
   Australia.
