@@ -327,6 +327,32 @@ bool render_to_texture(std::string &why) {
     }, 6u | (1u << 4) | (1u << 8));
 }
 
+// A 1x1 texture of width 0 on the frame being drawn (PES 6's Catalonia Stadium, TEX0 = 0): it reads the frame's first texel.
+bool one_texel_of_frame(std::string &why) {
+    Scene ref(false), vk(true);
+    auto draw = [](Scene &s) {
+        for (uint32_t i = 0; i < 2; ++i) {  // the second time the texel has changed
+            s.gs.writeRegister(GS_REG_TEX0_1, 0);
+            s.prim(6);
+            s.color(i ? 10 : 200, 40, i ? 220 : 10);
+            s.vertex(0, 0);
+            s.vertex(32, 32);
+            s.gs.writeRegister(GS_REG_TEX0_1, tex0(kFbp * 32u, 0, GS_PSM_CT32, 0, 0, 1, 1));  // DECAL
+            s.gs.writeRegister(GS_REG_TEXFLUSH, 0);
+            s.prim(3u | (1u << 4));
+            const float y = 40.0f + i * 40.0f;
+            s.vertex(0, y);
+            s.vertex(32, y);
+            s.vertex(0, y + 32);
+        }
+    };
+    if (!runBoth(draw, ref, vk, why))
+        return false;
+    const size_t diff = diffPixels(ref, vk, 0, 0, 40, 120);
+    why = std::to_string(diff) + " differ; " + std::to_string(vk.pixel(4, 44)) + " " + std::to_string(vk.pixel(4, 84));
+    return diff == 0 && ref.pixel(4, 44) == 0x0A28C8u && ref.pixel(4, 84) == 0xDC280Au;
+}
+
 // A draw without Z between two with Z shares their render pass: it must ignore the depth and leave it as it was.
 bool z_off_between(std::string &why) {
     Scene ref(false), vk(true);
@@ -392,7 +418,8 @@ int main(int argc, char **argv) {
         {"read_after_draw", read_after_draw}, {"upload_over_rt", upload_over_rt},
         {"tex_ct32", tex_ct32},         {"tex_t8_modulate", tex_t8_modulate},
         {"blend_alpha", blend_alpha},   {"render_to_texture", render_to_texture},
-        {"date_mask", date_mask},     {"z_off_between", z_off_between}};
+        {"date_mask", date_mask},     {"z_off_between", z_off_between},
+        {"one_texel_of_frame", one_texel_of_frame}};
     int failed = 0;
     for (const auto &[name, fn] : cases) {
         if (argc > 1 && std::strcmp(argv[1], name) != 0)

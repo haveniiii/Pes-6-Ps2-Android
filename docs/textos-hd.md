@@ -42,3 +42,6 @@ Las direcciones y el formato de las fuentes vienen de [kilnan/pes6-recomp](https
   de los goles y repeticiones vienen de las texturas de la escena. `PS2X_VK_STATS=1` imprime `[hd] pages N, us N` por cada 60 cuadros.
 - **Por qué 2x y no 4x:** el juego se dibuja a 2x y la GPU acababa usando el nivel de 256. A la vista queda igual; recolorear una página baja
   de 1,20 a 0,21 ms y la textura ocupa cuatro veces menos. Subir `kZoom` y `kHdZoom` juntos si algún día se dibuja a más de 2x.
+- **Costo en el teléfono (APK 14, unos 63 s de partido):** las letras HD fueron 56 páginas y 106 ms en total, el 6 % del trabajo de texturas; el
+  segundo más cargado sumó 17 ms en 10 páginas. Con HD 58,4 cuadros/s y sin HD 59,6, en jugadas distintas: con HD tocó una con 702 texturas
+  rehechas en 60 cuadros, casi todas de la escena.
