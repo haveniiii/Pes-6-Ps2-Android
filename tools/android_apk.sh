@@ -54,7 +54,8 @@ cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/li
 if [ -n "$PERSONAL" ]; then  # sin comprimir y después de aapt2, que la cargaría entera en memoria
     ln -s "$(cd "$(dirname "$PES6_ISO")" && pwd)/$(basename "$PES6_ISO")" "$OUT/stage/assets/pes6.iso"
     (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6.iso)
-elif unzip -l "$OUT/stage/base.apk" | grep -qi '\.iso'; then echo "PARADA: hay una ISO en una APK que se comparte"; exit 1
+# sin -q: grep saldría antes, unzip fallaría por la tubería rota y pipefail daría por buena la APK
+elif unzip -l "$OUT/stage/base.apk" | grep -i '\.iso' >/dev/null; then echo "PARADA: hay una ISO en una APK que se comparte"; exit 1
 fi
 
 KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
