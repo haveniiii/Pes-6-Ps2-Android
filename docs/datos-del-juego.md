@@ -165,6 +165,11 @@ delanteros. Capitán: el real si es titular (138 de 177 equipos), si no el de m�
 - El lugar sale de una lista de 110 equipos en `0x3B1060`. Archivo = `5473 + 12 × lugar + 3 × camiseta`.
 - La cabecera viene enmascarada. `unpack_kit()` la deshace: se abrieron las 440 sin errores.
 - `0_TEXT` 1188–1890: diseños genéricos en gris para los demás equipos (deducido por la imagen).
+- **Forma de la cabeza (comprobado en el editor):** en las dos mallas de cada cara los vértices son s16 de tres valores: fondo, altura (crece
+  hacia abajo; ojos −590, boca −150, mentón 240) y lado. Van en paquetes VIF: vértices `V3-16` en la dirección 4 y textura `V2-16` en la 7
+  (÷4096). Los 225 que se mueven con los gestos están repetidos en `+0x110` y hay que cambiarlos igual. El ancho de cabeza del editor casi no
+  se nota (+7 da un 2 %); para una cara más ancha hay que mover los vértices, sin pasar de las sienes, donde empieza el pelo.
+  Las capturas de 512×448 se ven un 14 % más flacas de lo que son: hay que llevarlas a 4:3 antes de comparar con una foto.
 - **Camiseta editada (comprobado en el editor):** cada club tiene 4 uniformes de 62 bytes en su registro de 544, en este orden: arquero 1,
   titular, arquero 2, suplente. Color = `0x8000 | r | g << 5 | b << 10`, cada uno de 0 a 31.
 
