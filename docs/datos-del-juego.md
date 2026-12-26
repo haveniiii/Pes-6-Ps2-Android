@@ -179,7 +179,10 @@ delanteros. Capitán: el real si es titular (138 de 177 equipos), si no el de m�
 | 43, 44, 45, 46 | diseño de la pieza chica, mediana (0–41), grande 1 y grande 2 (0–113, mismo catálogo). 0 es sin pieza |
 | 47, 48 | diseño del pantalón (deducido) y de las medias (1 borde arriba, 10 aros) |
 
-  Diseños grandes útiles: 51 línea en el pecho, 55 franja, 57 diagonal, 67 dos rayas, 69 tres, 70 cuatro, 72 rayas anchas, 75 rayas finas,
+  Un uniforme editado en la partida le gana a la textura del disco también en los clubes con licencia (visto con Real Madrid en un
+  partido), aunque el editor no deje entrar ahí. A cambio la camiseta sale sin escudo ni publicidad.
+
+  Diseños grandes útiles: 51 línea en el pecho, 55 franja, 57 diagonal (59 la contraria), 105 franja vertical al centro, 67 dos rayas, 69 tres, 70 cuatro, 72 rayas anchas, 75 rayas finas,
   76 y 90 costados, 103 mangas, 109 mitad con manga, 111 mitad, 112 aros. Medianos: 6 puños, 16 tres rayas en la manga, 34 mangas, 40 mangas y hombros.
 - **Clubes sin camiseta propia:** 65–73, 75–83, 162, 163, 164, 168, 177, 178, 181, 182 y 183.
 - Selecciones con camiseta propia: República Checa, Inglaterra, Francia, Italia, Países Bajos, España, Suecia, Argentina, Japón, Corea del Sur y
