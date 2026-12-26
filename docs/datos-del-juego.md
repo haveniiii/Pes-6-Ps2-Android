@@ -44,8 +44,11 @@ Hay más números hasta 295 para equipos especiales; no están mapeados uno por 
 Son 57 selecciones, no 58: Venezuela no es un equipo del juego.
 
 Dónde están los límites de liga (comprobado en el código): `edit.ovl`, función `0xBA4A40`, compara con 0x54, 0x68, 0x7C, 0x8E, 0xA2, 0xBA y 0xCC.
-Los mismos números aparecen juntos en `game.ovl` (`0xA5E508`) y `masterleague.ovl` (`0xB444BC`). No se encontró una tabla de datos con la lista
-de clubes de cada liga. Falta probar en el modo Liga y en la Liga Máster que un club reemplazado salga en la liga de su lugar.
+Los mismos números aparecen juntos en `game.ovl` (`0xA5E508`) y `masterleague.ovl` (`0xB444BC`).
+
+También hay una tabla de grupos en el ejecutable, desde `0x3B3B50`: pares (primer equipo, último equipo), -1 si no se usa. En el disco: 0–19, 20–31,
+32–39, 40–51, 52–56, 64–83, 84–103, 104–123, 124–141, 142–161, 162–180, 181–185 y 186–203. Comprobado como dato; dónde la usa el juego, sin confirmar.
+No se encontró una lista club por club. Falta probar en el modo Liga y en la Liga Máster que un club reemplazado salga en la liga de su lugar.
 
 ### Lista (entre paréntesis, jugadores que trae)
 
@@ -82,7 +85,7 @@ de clubes de cada liga. Falta probar en el modo Liga y en la Liga Máster que un
 | 49 | 0–5 | Por equipo: color, estadio local (pieza 2) y otros; 296 equipos | estadio comprobado: coincide con la partida en los 140 clubes; el resto deducido |
 
 Los nombres originales de los 204 equipos están en el ejecutable `SLES_542.03`, uno tras otro con su sigla. Los de estadios y ligas, en
-`defaultdataset.ovl`. No hay espacio para nombres más largos en el ejecutable: habrá que cambiarlos en memoria o en la partida.
+`defaultdataset.ovl`. Cada uno tiene el espacio justo; para alargarlos hay que reescribir la lista y sus punteros (ver "Cómo lo hizo un parche de PS2").
 
 ## Jugador (124 bytes)
 
@@ -197,6 +200,24 @@ Sobre `plantillas-diciembre-2026.csv` (4.764 filas, 119 clubes, 58 selecciones):
 - **Nombres de más de 15 letras:** 1.034. Hay que abreviarlos.
 - **Cupo total:** los clubes suman 3.284 filas. Las selecciones comparten jugadores con ellos; habrá que unir los repetidos por persona, porque la
   lista los trae escritos de formas distintas.
+
+## Cómo lo hizo un parche de PS2
+
+Se comparó el disco con *Liga Chilena Clausura 2006 Remastered* (PESChile, archive.org), solo para estudiarlo: no indica condiciones de uso, así que no se
+copia nada suyo. Parte de la edición española y lleva el código SLES_789.20; algunas diferencias pueden ser de esa edición y no del parche. No se ejecutó.
+
+- **El mapa sirve igual:** 9.806 archivos en `0_TEXT`, en el mismo orden (8.748 idénticos), y `pes6_data.py` lee sus jugadores y plantillas.
+- **Camiseta para todos (comprobado al abrir los archivos):** agregó archivos al final de `S_SOUND.AFS` (25.577 en total) y dejó sin tocar 5473–6792.
+  Cambió la lista de camisetas de lugar: el puntero de `0x3B1168` pasa de `0x3B1060` a `0x3A6A80`, la cantidad de `0x3B1164` de 110 a 312 y el primer archivo
+  (`0x3B1144`) de `0x00011561` a `0x00024AB9`, o sea el 19129 de `S_SOUND`. La fórmula sigue siendo `primero + 12 × lugar + 3 × camiseta`.
+  Las 27 posiciones sin camiseta propia tienen ahí sus 12 archivos, y todos abren.
+- **Clubes nuevos:** no movió los de las ligas. Puso 19 clubes chilenos en 185–203 y cambió la tabla de grupos: 181–184 y 185–203. Para nuestro mod hay que
+  reemplazar clubes dentro de los lugares de cada liga; este parche no muestra eso.
+- **Nombres:** los reescribió seguidos y cambió los punteros, así que la lista del ejecutable admite nombres más largos que los originales
+  (por ejemplo, `Universidad de Concepción`). El espacio total sigue siendo limitado.
+- **Balones:** tres `13` del código pasan a `17` (`0x2D24C0`, `0x2D2788`, `0x2D2CAC`) y cambian las texturas 0–48: parece que habilita 17 (deducido).
+- **Estadios:** cambió archivos de estadio desde 7081 y la tabla de datos de `0x3A9C90` (20 bytes: capacidad, año, y tres valores más).
+- **Caras:** 1891–2937 no cambian, pero sí el número de cara o de pelo de muchos jugadores.
 
 ## Fuentes
 
