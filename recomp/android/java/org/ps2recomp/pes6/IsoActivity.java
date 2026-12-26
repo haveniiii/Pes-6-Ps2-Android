@@ -15,9 +15,12 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 
 /**
  * Entrada de la app. La primera vez pide la copia del juego con un solo botón, revisa que sea la correcta y que haya espacio, y la
@@ -52,8 +55,8 @@ public class IsoActivity extends Activity {
         LinearLayout box = Estilo.pagina(this, Idioma.t("PRIMER INICIO", "FIRST START"), "",
                 Idioma.t("Se hace una sola vez. Después, la app abre directo.", "You only do this once. After that, the app opens straight away."));
         LinearLayout panel = Estilo.bloque(this, Idioma.t("FALTA TU COPIA DEL JUEGO", "YOUR COPY OF THE GAME IS NEEDED"), Idioma.t(
-                "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso",
-                "Choose the file of your PS2 PES6 on this phone. It ends in .iso"));
+                "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso\nSolo sirve el disco " + Disco.CODIGO + ", sin modificar.",
+                "Choose the file of your PS2 PES6 on this phone. It ends in .iso\nOnly the unmodified " + Disco.CODIGO + " disc works."));
         text = (TextView) panel.getChildAt(1);
         box.addView(panel);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -91,25 +94,41 @@ public class IsoActivity extends Activity {
         try (ParcelFileDescriptor f = getContentResolver().openFileDescriptor(uri, "r")) { return f == null ? -1 : f.getStatSize(); } catch (IOException | RuntimeException e) { return -1; }
     }
 
-    private static String motivo(Disco.Tipo t) {
-        switch (t) {
+    private static String motivo(Disco d) {
+        String need = Idioma.t("Se necesita el " + Disco.CODIGO + ".", Disco.CODIGO + " is needed.");
+        switch (d.tipo) {
         case COMPRIMIDO: return Idioma.t("Ese archivo está comprimido. Descomprímelo y elige el que termina en .iso",
                 "That file is compressed. Extract it and choose the one ending in .iso");
-        case OTRO_DISCO: return Idioma.t("Ese disco no es el que usa esta app. Tiene que ser el PES6 europeo de PS2 (SLES-54203).",
-                "That disc is not the one this app uses. It must be the European PS2 PES6 (SLES-54203).");
+        case OTRO_CODIGO: return Idioma.t("Ese disco es el " + d.codigo + ". ", "That disc is " + d.codigo + ". ") + need;
+        case MODIFICADO: return Idioma.t("Ese disco es el " + d.codigo + ", pero está modificado o dañado. Se necesita el original.",
+                "That disc is " + d.codigo + ", but it is modified or damaged. The original is needed.");
+        case OTRO_DISCO: return Idioma.t("Ese disco no es PES6 de PS2. ", "That disc is not PS2 PES6. ") + need;
         default: return Idioma.t("Ese archivo no es un disco de PS2. Elige el que termina en .iso", "That file is not a PS2 disc. Choose the one ending in .iso");
         }
+    }
+
+    private static Disco revisar(FileChannel c) throws IOException {
+        return Disco.revisar((at, b, n) -> {
+            ByteBuffer to = ByteBuffer.wrap(b, 0, n);
+            while (to.hasRemaining() && c.read(to, at + to.position()) > 0) { /* sigue */ }
+            return to.position();
+        });
+    }
+
+    /** null: el archivo no permite saltar (una nube, por ejemplo); se revisa después de copiarlo. */
+    private Disco revisar(Uri uri) {
+        try (ParcelFileDescriptor f = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (f == null || f.getStatSize() <= 0) return null;
+            try (FileInputStream in = new FileInputStream(f.getFileDescriptor())) { return revisar(in.getChannel()); }
+        } catch (IOException | RuntimeException e) { return null; }
     }
 
     private void copiar(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null || dir == null) throw new Problema(Idioma.t("No se pudo abrir ese archivo.", "That file could not be opened."));
-            byte[] head = new byte[Disco.CABEZA];
-            int n = 0;
-            for (int r; n < head.length && (r = in.read(head, n, head.length - n)) > 0; ) n += r;
-            Disco.Tipo type = Disco.revisar(head, n);
-            if (type != Disco.Tipo.CORRECTO) throw new Problema(motivo(type));
+            Disco disc = revisar(uri);
+            if (disc != null && disc.tipo != Disco.Tipo.CORRECTO) throw new Problema(motivo(disc));
             long total = largo(uri);
             if (total >= 0 && total < MIN_BYTES) throw new Problema(incompleto());
             part.delete();
@@ -119,9 +138,8 @@ public class IsoActivity extends Activity {
                 throw new Problema(Idioma.t("Falta espacio en el teléfono. Libera " + gb + " y prueba de nuevo.", "Not enough space on the phone. Free up " + gb + " and try again."));
             }
             try (FileOutputStream out = new FileOutputStream(part)) {
-                out.write(head, 0, n);
                 byte[] buffer = new byte[1 << 20];
-                long done = n;
+                long done = 0;
                 avance(done, total);
                 for (int r; (r = in.read(buffer)) > 0; ) {
                     if (closed) throw new IOException("cerrada");
@@ -132,6 +150,10 @@ public class IsoActivity extends Activity {
                 }
                 if (done < MIN_BYTES || total >= 0 && done != total) throw new Problema(incompleto());
                 out.getFD().sync();
+            }
+            if (disc == null) {
+                try (FileInputStream copy = new FileInputStream(part)) { disc = revisar(copy.getChannel()); }
+                if (disc.tipo != Disco.Tipo.CORRECTO) throw new Problema(motivo(disc));
             }
         } catch (Problema e) {
             part.delete();
@@ -156,7 +178,7 @@ public class IsoActivity extends Activity {
             bar.setIndeterminate(total <= 0);
             bar.setMax(1000);
             if (total > 0) bar.setProgress((int) (done * 1000 / total));
-            text.setText(Idioma.t("Copia correcta. Guardándola en la app", "Correct copy. Saving it in the app") + (total > 0 ? ": " + done * 100 / total + " %" : "...")
+            text.setText(Idioma.t("Guardando tu copia en la app", "Saving your copy in the app") + (total > 0 ? ": " + done * 100 / total + " %" : "...")
                     + "\n" + Idioma.t("No cierres la app.", "Do not close the app."));
         });
     }

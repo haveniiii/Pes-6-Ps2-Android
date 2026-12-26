@@ -5,5 +5,6 @@ cada persona usa su propia copia. La app no trae el juego ni indica de dónde sa
 
     PES6_CLAVE=build-android/clave.txt PES6_AVISO=1 tools/android_apk.sh
 
-Primer inicio (`IsoActivity`): un botón para elegir la copia, revisión del disco antes de copiar (`Disco.java`), espacio libre según el
+Primer inicio (`IsoActivity`): un botón para elegir la copia, revisión del disco antes de copiar (`Disco.java`: código
+`SLES-54203` y SHA-1 del ejecutable y de `OVER.AFS`, porque su código va recompilado en la app), espacio libre según el
 tamaño del archivo y barra de avance. Queda guardada en la carpeta de la app y no se vuelve a pedir.
