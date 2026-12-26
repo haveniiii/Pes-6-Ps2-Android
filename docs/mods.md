@@ -31,5 +31,6 @@ juego: no se publica ni se sube al repositorio.
 
 - **Mac, mod completo (177 equipos, 4.054 jugadores):** carga, se guarda una liga con el mod puesto y vuelve a cargar, también después de
   cambiar el `.zip`. Al sacarlo vuelven los originales y la partida normal queda idéntica byte a byte.
-- **Android:** el mod carga y se jugaron 2 minutos de Real Madrid–Bournemouth a 59,6 fps de media. Al sacarlo vuelven los originales. Se
-  probó sin `base/`, eligiendo Save y abriendo otra vez; el arranque directo con `base/` falta probarlo en el teléfono.
+- **Android:** entra en la primera apertura, sin opciones guardadas. Con los textos en HD y el arreglo del Catalonia Stadium (runtime 5e517f6),
+  Juventus–Bologna de noche ahí: 59,4 fps de media en 220 s (mínimo 49,4, probablemente en un gol), sin bajadas de target, hasta 70,8 °C.
+  Falta un partido entero hasta el final.
