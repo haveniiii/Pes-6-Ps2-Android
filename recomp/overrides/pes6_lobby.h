@@ -22,6 +22,7 @@ struct View {
     Player rival;              // con quien hay un reto; id vacío = ninguno
     bool invited = false;      // el reto lo mandó el rival
     Match match;               // session 0 = sin partido
+    bool off = false;          // esta APK de prueba ya no tiene online (server/acceso.py)
     std::string error;         // último "why"; lo borra clearError()
     int ping = 0;
 };

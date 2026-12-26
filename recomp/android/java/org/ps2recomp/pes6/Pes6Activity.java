@@ -73,7 +73,14 @@ public class Pes6Activity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         try { Os.setenv("PS2X_LOBBY", LOBBY, false); } catch (ErrnoException e) { Log.e(TAG, "PS2X_LOBBY", e); }
         Registros.abrir(this, this instanceof MatchActivity ? "partido" : "pes6");  // antes de que el nativo vacíe el registro
+        try { Os.setenv("PES6_LANG", Idioma.t("es", "en"), true); } catch (ErrnoException e) { Log.e(TAG, "PES6_LANG", e); }
+        Acceso.preparar(this);
         super.onCreate(savedInstanceState);
+        if (!(this instanceof MatchActivity) && Acceso.inhabilitada(this)) {  // abierta sin pasar por IsoActivity
+            startActivity(new Intent(this, IsoActivity.class));
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         OverlayView overlay = new OverlayView(this, getExternalFilesDir(null));
         overlay.setFocusable(false);
@@ -358,8 +365,9 @@ public class Pes6Activity extends SDLActivity {
 
         // Botones del editor, arriba: - + RESTABLECER CAMARA BORDE LISTO. BORDE: correr al borde o con Dash. CAMARA rota la camara del partido
         // (Normal / Lejana / Muy lejana, docs/camara.md) y se guarda en layout.txt ("cam n").
-        private static final String[] ED_BTN = {"-", "+", "RESTABLECER", "CAMARA", "BORDE", "LISTO"};
-        private static final String[] CAM_NAME = {"CAMARA NORMAL", "CAMARA LEJANA", "CAMARA MUY LEJANA"};
+        private static final String[] ED_BTN = {"-", "+", Idioma.t("RESTABLECER", "RESET"), "CAMARA", "BORDE", Idioma.t("LISTO", "DONE")};
+        private static final String[] CAM_NAME = {Idioma.t("CAMARA NORMAL", "NORMAL CAMERA"), Idioma.t("CAMARA LEJANA", "FAR CAMERA"),
+            Idioma.t("CAMARA MUY LEJANA", "VERY FAR CAMERA")};
         private static final float[] ED_X = {0.135f, 0.20f, 0.30f, 0.49f, 0.70f, 0.86f}, ED_W = {0.035f, 0.035f, 0.10f, 0.115f, 0.115f, 0.07f};
         private static final float ED_Y = 0.15f;  // bajo el marcador, SELECT y START
         // Segunda fila: el permiso de los registros (Registros.java). No en el partido online: el aviso lo taparía.
@@ -741,7 +749,7 @@ public class Pes6Activity extends SDLActivity {
                     cv.drawLine(x - 0.45f * hh, y, x + 0.45f * hh, y, p);
                     if (i == 1) cv.drawLine(x, y - 0.45f * hh, x, y + 0.45f * hh, p);
                 } else {
-                    label(cv, x, y, 0.024f * h, hw * 1.8f, i == 3 ? CAM_NAME[cam] : i == 4 ? (edgeRun ? "CORRER AL BORDE" : "CORRER CON DASH") : reg ? "REGISTROS" : ED_BTN[i], 1f);
+                    label(cv, x, y, 0.024f * h, hw * 1.8f, i == 3 ? CAM_NAME[cam] : i == 4 ? (edgeRun ? Idioma.t("CORRER AL BORDE", "RUN AT EDGE") : Idioma.t("CORRER CON DASH", "RUN WITH DASH")) : reg ? Idioma.t("REGISTROS", "LOGS") : ED_BTN[i], 1f);
                 }
             }
         }

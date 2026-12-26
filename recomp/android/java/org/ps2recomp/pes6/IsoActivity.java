@@ -1,65 +1,97 @@
 package org.ps2recomp.pes6;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.os.ParcelFileDescriptor;
+import android.view.View;
+import android.view.ViewGroup.LayoutParams;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 
-/** Entrada de la app: si falta el ISO, se elige con el selector de Android y se copia a la carpeta de la app; si está, abre el juego. */
+/**
+ * Entrada de la app. La primera vez pide la copia del juego con un solo botón, revisa que sea la correcta y que haya espacio, y la
+ * copia a la carpeta de la app; desde ahí abre directo. La app no trae el juego ni dice de dónde sacarlo; solo la APK PERSONAL, que no
+ * se comparte, lo lleva dentro (Dentro.java) y lo prepara sola.
+ */
 public class IsoActivity extends Activity {
 
     private static final int PICK = 1;
-    private static final long MIN_BYTES = 1L << 30;  // el disco de PES6 pesa 1,6 GB: descarta de entrada un archivo equivocado
+    private static final long MIN_BYTES = 1L << 30, MARGEN = 300L << 20;
+
+    /** Un problema que se le explica a la persona tal cual. */
+    private static final class Problema extends IOException {
+        Problema(String s) { super(s); }
+    }
 
     private TextView text;
-    private Button button;
+    private View button;
+    private ProgressBar bar;
     private volatile boolean closed;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Acceso.entrar(this, () -> Aviso.mostrar(this, this::empezar));
+    }
+
+    private void empezar() {
         File dir = getExternalFilesDir(null);
         String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
         if (isos != null && isos.length > 0) { play(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        text = new TextView(this);
-        text.setGravity(Gravity.CENTER);
-        text.setTextSize(20);
-        text.setPadding(48, 0, 48, 48);
-        text.setText("Elige la ISO de PES6 de PS2.\nSe copia una sola vez y necesita unos 4 GB libres.");
-        TextView credits = new TextView(this);  // lo pide la licencia de las letras: recomp/fonts
-        credits.setGravity(Gravity.CENTER);
-        credits.setPadding(48, 48, 48, 0);
-        credits.setText("Mod PES6 HD Text Original creado por PityCharly.");
-        button = new Button(this);
-        button.setText("Elegir ISO");
-        button.setOnClickListener(v -> startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
-        box.addView(text);
-        box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.addView(credits);
-        setContentView(box);
+        LinearLayout box = Estilo.pagina(this, Idioma.t("PRIMER INICIO", "FIRST START"), "",
+                Idioma.t("Se hace una sola vez. Después, la app abre directo.", "You only do this once. After that, the app opens straight away."));
+        LinearLayout panel = Estilo.bloque(this, Idioma.t("FALTA TU COPIA DEL JUEGO", "YOUR COPY OF THE GAME IS NEEDED"), Idioma.t(
+                "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso\nSolo sirve el disco " + Disco.CODIGO + ", sin modificar.",
+                "Choose the file of your PS2 PES6 on this phone. It ends in .iso\nOnly the unmodified " + Disco.CODIGO + " disc works."));
+        text = (TextView) panel.getChildAt(1);
+        box.addView(panel);
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setProgressTintList(ColorStateList.valueOf(Estilo.GOLD));
+        bar.setVisibility(View.GONE);
+        box.addView(bar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(this, 16)));
+        button = Estilo.boton(this, Idioma.t("ELEGIR MI COPIA", "CHOOSE MY COPY"), true, v -> elegir());
+        box.addView(button);
+        if (Dentro.hay(getPackageCodePath())) preparar();
+    }
+
+    private void preparar() {
+        ((TextView) button).setText(Idioma.t("REINTENTAR", "TRY AGAIN"));
+        button.setOnClickListener(v -> preparar());
+        button.setVisibility(View.GONE);
+        text.setText(Idioma.t("Preparando el juego...", "Setting up the game..."));
+        new Thread(() -> copiar(null)).start();
+    }
+
+    private void elegir() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
+        } catch (ActivityNotFoundException e) {
+            problema(Idioma.t("Este teléfono no tiene una app de archivos.", "This phone has no files app."));
+        }
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
-        button.setEnabled(false);
+        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null || button == null) return;
+        button.setVisibility(View.GONE);
+        text.setText(Idioma.t("Revisando el archivo...", "Checking the file..."));
         Uri uri = data.getData();
-        new Thread(() -> copy(uri)).start();
+        new Thread(() -> copiar(uri)).start();
     }
 
     @Override
@@ -68,32 +100,107 @@ public class IsoActivity extends Activity {
         super.onDestroy();
     }
 
-    private void copy(Uri uri) {
+    private long largo(Uri uri) {
+        try (ParcelFileDescriptor f = getContentResolver().openFileDescriptor(uri, "r")) { return f == null ? -1 : f.getStatSize(); } catch (IOException | RuntimeException e) { return -1; }
+    }
+
+    private static String motivo(Disco d) {
+        String need = Idioma.t("Se necesita el " + Disco.CODIGO + ".", Disco.CODIGO + " is needed.");
+        switch (d.tipo) {
+        case COMPRIMIDO: return Idioma.t("Ese archivo está comprimido. Descomprímelo y elige el que termina en .iso",
+                "That file is compressed. Extract it and choose the one ending in .iso");
+        case OTRO_CODIGO: return Idioma.t("Ese disco es el " + d.codigo + ". ", "That disc is " + d.codigo + ". ") + need;
+        case MODIFICADO: return Idioma.t("Ese disco es el " + d.codigo + ", pero está modificado o dañado. Se necesita el original.",
+                "That disc is " + d.codigo + ", but it is modified or damaged. The original is needed.");
+        case OTRO_DISCO: return Idioma.t("Ese disco no es PES6 de PS2. ", "That disc is not PS2 PES6. ") + need;
+        default: return Idioma.t("Ese archivo no es un disco de PS2. Elige el que termina en .iso", "That file is not a PS2 disc. Choose the one ending in .iso");
+        }
+    }
+
+    private static Disco revisar(FileChannel c) throws IOException {
+        return Disco.revisar((at, b, n) -> {
+            ByteBuffer to = ByteBuffer.wrap(b, 0, n);
+            while (to.hasRemaining() && c.read(to, at + to.position()) > 0) { /* sigue */ }
+            return to.position();
+        });
+    }
+
+    /** null: el archivo no permite saltar (una nube, por ejemplo); se revisa después de copiarlo. */
+    private Disco revisar(Uri uri) {
+        try (ParcelFileDescriptor f = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (f == null || f.getStatSize() <= 0) return null;
+            try (FileInputStream in = new FileInputStream(f.getFileDescriptor())) { return revisar(in.getChannel()); }
+        } catch (IOException | RuntimeException e) { return null; }
+    }
+
+    private void copiar(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
-        try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
-            if (in == null) throw new IOException("no se pudo abrir el archivo");
-            byte[] buffer = new byte[1 << 20];
-            long done = 0;
-            for (int n; (n = in.read(buffer)) > 0; ) {
-                if (closed) throw new IOException("copia cancelada");
-                out.write(buffer, 0, n);
-                long before = done >> 24;
-                done += n;
-                if (done >> 24 != before) show("Copiando la ISO: " + (done >> 20) + " MB\nNo cierres la app.", false);
-            }
-            if (done < MIN_BYTES) throw new IOException("ese archivo no es la ISO de PES6");
-            out.getFD().sync();
-        } catch (IOException | SecurityException e) {
+        try (Dentro own = uri == null ? Dentro.abrir(getPackageCodePath()) : null;
+             InputStream in = own != null ? own.in : getContentResolver().openInputStream(uri)) {
+            if (in == null || dir == null) throw new Problema(Idioma.t("No se pudo abrir ese archivo.", "That file could not be opened."));
+            Disco disc = own != null ? null : revisar(uri);
+            if (disc != null && disc.tipo != Disco.Tipo.CORRECTO) throw new Problema(motivo(disc));
+            long total = own != null ? own.largo : largo(uri);
+            if (total >= 0 && total < MIN_BYTES) throw new Problema(incompleto());
             part.delete();
-            show("No se pudo copiar: " + e.getMessage(), true);
+            long need = 2 * Math.max(total, MIN_BYTES) + MARGEN, free = dir.getUsableSpace();  // la copia y la carpeta extraída
+            if (free < need) {
+                String gb = String.format("%.1f GB", (need - free) / 1e9);
+                throw new Problema(Idioma.t("Falta espacio en el teléfono. Libera " + gb + " y prueba de nuevo.", "Not enough space on the phone. Free up " + gb + " and try again."));
+            }
+            try (FileOutputStream out = new FileOutputStream(part)) {
+                byte[] buffer = new byte[1 << 20];
+                long done = 0;
+                avance(done, total);
+                for (int r; (r = in.read(buffer)) > 0; ) {
+                    if (closed) throw new IOException("cerrada");
+                    out.write(buffer, 0, r);
+                    long before = done >> 24;
+                    done += r;
+                    if (done >> 24 != before) avance(done, total);
+                }
+                if (done < MIN_BYTES || total >= 0 && done != total) throw new Problema(incompleto());
+                out.getFD().sync();
+            }
+            if (disc == null) {
+                try (FileInputStream copy = new FileInputStream(part)) { disc = revisar(copy.getChannel()); }
+                if (disc.tipo != Disco.Tipo.CORRECTO) throw new Problema(motivo(disc));
+            }
+        } catch (Problema e) {
+            part.delete();
+            problema(e.getMessage());
+            return;
+        } catch (IOException | RuntimeException e) {
+            part.delete();
+            problema(Idioma.t("No se pudo copiar el archivo. Prueba de nuevo.", "The file could not be copied. Try again."));
             return;
         }
-        if (!part.renameTo(new File(dir, "pes6.iso"))) { show("No se pudo guardar la ISO.", true); return; }
+        if (!part.renameTo(new File(dir, "pes6.iso"))) { problema(Idioma.t("No se pudo guardar la copia.", "The copy could not be saved.")); return; }
         runOnUiThread(() -> { if (!closed) play(); });
     }
 
-    private void show(String message, boolean retry) {
-        runOnUiThread(() -> { text.setText(message); button.setEnabled(retry); });
+    private static String incompleto() {
+        return Idioma.t("Ese archivo está incompleto. Vuelve a pasarlo al teléfono.", "That file is incomplete. Transfer it to the phone again.");
+    }
+
+    private void avance(long done, long total) {
+        runOnUiThread(() -> {
+            bar.setVisibility(View.VISIBLE);
+            bar.setIndeterminate(total <= 0);
+            bar.setMax(1000);
+            if (total > 0) bar.setProgress((int) (done * 1000 / total));
+            text.setText(Idioma.t("Guardando tu copia en la app", "Saving your copy in the app") + (total > 0 ? ": " + done * 100 / total + " %" : "...")
+                    + "\n" + Idioma.t("No cierres la app.", "Do not close the app."));
+        });
+    }
+
+    private void problema(String message) {
+        runOnUiThread(() -> {
+            if (closed) return;
+            bar.setVisibility(View.GONE);
+            text.setText(message);
+            button.setVisibility(View.VISIBLE);
+        });
     }
 
     private void play() {

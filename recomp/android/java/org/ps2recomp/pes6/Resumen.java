@@ -43,6 +43,15 @@ final class Resumen {
         return t.length() > max ? t.substring(0, max).trim() : t;
     }
 
+    /** Texto libre como cadena JSON solo ASCII. */
+    static String json(String s) {
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : s.toCharArray())
+            if (c < ' ' || c > '~' || c == '"' || c == '\\') out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+            else out.append(c);
+        return out.append('"').toString();
+    }
+
     static void campo(StringBuilder out, String key, String value) {
         if (!value.isEmpty()) out.append(",\"").append(key).append("\":\"").append(value).append('"');
     }

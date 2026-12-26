@@ -2,11 +2,16 @@
 """Recibe los registros de errores, rendimiento y red de la app de PES6 PS2. Servicio aparte del de salas y del de PSP.
 
   POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
+  POST /v1/comentario {"telefono", "texto", "apk", "modelo"}: texto libre, ver limpiar()  -> 204
+  POST /v1/acceso     {"clave", "telefono"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, o 404 si no se sabe
   POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
 
 Privacidad (docs/registros.md): solo se guardan los campos de CAMPOS, números o textos de una lista cerrada; el resto se
 descarta aunque la app lo mande. No se guarda ni se anota la IP. La carpeta de cada teléfono es un resumen de su número al
 azar, que es también lo que permite borrar. Se borra solo a los 30 días y hay un tope de espacio.
+
+La app solo puede escribir: nada de lo guardado se puede leer desde aquí. El texto de un comentario nunca se interpreta: queda
+en un JSON solo ASCII y se lee con comentarios.py.
 
     python3 registros.py --cert servidor.crt --key servidor.key [--dir DIR] [--port 27711]
 """
@@ -16,16 +21,22 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import ssl
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from acceso import ARCHIVO, Acceso
 
 DAYS, SWEEP_S = 30, 3600
 MAX_BODY, MAX_TOTAL, MAX_PER_PHONE, MIN_FREE = 384 << 10, 300 << 20, 300, 1 << 30
 MAX_THREADS, TIMEOUT_S, PER_MINUTE = 8, 10, 30
+DAY_BYTES = 20 << 20  # por IP al día: nadie llena solo el espacio de todos
+TEXT_MAX, COMMENTS_PER_PHONE, COMMENTS_PER_IP, COMMENTS_MAX = 500, 10, 10, 5000  # los dos del medio, al día
 
 log = logging.getLogger("registros")
 
@@ -55,6 +66,14 @@ def group(fields):
         out = {k: f(v[k]) for k, f in fields.items() if k in v}
         return {k: x for k, x in out.items() if x is not None}
     return check
+
+
+def limpiar(s):
+    """Texto simple: sin caracteres de control, invisibles ni de dirección, que podrían engañar o mandar en una terminal."""
+    s = unicodedata.normalize("NFC", s.replace("\r\n", "\n").replace("\t", " "))
+    s = "".join(" " if unicodedata.category(c) == "Zs" else c for c in s)
+    s = "".join(c for c in s if c == "\n" or c == " " or unicodedata.category(c)[0] not in "CZ")
+    return re.sub(r"(?:\n[ ]*){3,}", "\n\n", re.sub(" {2,}", " ", s)).strip()[:TEXT_MAX].strip()
 
 
 COUNT, MS, FPS = num(0, 2**32), num(0, 1e7), num(0, 1000)
@@ -97,14 +116,35 @@ class Store:
         with self.lock:
             folder = self.folder(phone)
             path = folder / (report["sesion"] + ".json")
-            if not path.exists() and folder.is_dir() and sum(1 for _ in folder.glob("*.json")) >= MAX_PER_PHONE:
+            if not path.exists() and folder.is_dir() and sum(1 for _ in folder.glob("[0-9a-f]*.json")) >= MAX_PER_PHONE:
                 return 429
             if sum(s.st_size for _, s in self.files()) + len(data) > self.max_total or shutil.disk_usage(self.root).free < MIN_FREE:
                 return 507
-            folder.mkdir(exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(path)
+            self.write(path, data)
+        return 204
+
+    def write(self, path, data):
+        path.parent.mkdir(exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+
+    def comment(self, raw):
+        phone, words = (raw.get("telefono"), raw.get("texto")) if isinstance(raw, dict) else (None, None)
+        if not text("[0-9a-f]{32}")(phone) or not isinstance(words, str) or len(words) > 4 * TEXT_MAX:
+            return 400
+        words = limpiar(words)
+        if not words:
+            return 400
+        extra = CAMPOS({k: raw[k] for k in ("apk", "marca", "modelo") if k in raw})
+        data = json.dumps({"comentario": words, **extra}, ensure_ascii=True, separators=(",", ":")).encode()
+        with self.lock:
+            folder, day = self.folder(phone), self.clock() - 86400
+            if sum(f.stat().st_mtime > day for f in folder.glob("n-*.json")) >= COMMENTS_PER_PHONE:
+                return 429
+            if sum(1 for _ in self.root.glob("*/n-*.json")) >= COMMENTS_MAX or shutil.disk_usage(self.root).free < MIN_FREE:
+                return 507
+            self.write(folder / ("n-%s.json" % secrets.token_hex(8)), data)
         return 204
 
     def forget(self, raw):
@@ -135,27 +175,30 @@ class Handler(BaseHTTPRequestHandler):
             self.request.do_handshake()  # aquí y no al aceptar: un cliente mudo no frena a los demás
         super().setup()
 
-    def answer(self, code):
+    def answer(self, code, body=b""):
         self.close_connection = True
         self.send_response(code)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Connection", "close")
         self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
-        action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget}.get(self.path)
+        action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget,
+                  "/v1/acceso": self.server.access, "/v1/comentario": self.server.store.comment}.get(self.path)
         length = self.headers.get("Content-Length", "")
         if action is None:
             return self.answer(404)
         if not length.isdecimal() or len(length) > 9 or int(length) > MAX_BODY:
             return self.answer(413)
-        if not self.server.allow(self.client_address[0]):
+        if not self.server.allow(self.client_address[0], int(length), self.path == "/v1/comentario"):
             return self.answer(429)
         try:
             raw = json.loads(self.rfile.read(int(length)))
         except (ValueError, RecursionError):
             return self.answer(400)
-        self.answer(action(raw))
+        result = action(raw)
+        self.answer(*result if isinstance(result, tuple) else (result,))
 
     def log_message(self, *_):  # la de fábrica anota la IP
         pass
@@ -164,19 +207,36 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, addr, store):
+    def __init__(self, addr, store, acceso=None):
         super().__init__(addr, Handler)
+        self.acceso = acceso or Acceso()
         self.store, self.slots = store, threading.BoundedSemaphore(MAX_THREADS)
         self.minute, self.seen = 0, {}  # pedidos por IP en este minuto; solo en memoria
+        self.day, self.used = 0, {}     # IP -> [bytes, comentarios] de hoy; solo en memoria
         self.seen_lock = threading.Lock()
 
-    def allow(self, ip):
+    def access(self, raw):
+        clave, phone = (raw.get("clave"), raw.get("telefono")) if isinstance(raw, dict) else (None, None)
+        if not all(map(text("[0-9a-f]{32}"), (clave, phone))):
+            return 400
+        with self.seen_lock:
+            estado = self.acceso.estado(clave, phone)
+        return (200, estado.encode()) if estado else 404
+
+    def allow(self, ip, size=0, comment=False):
         with self.seen_lock:
             now = int(time.monotonic() // 60)
+            if now // 1440 != self.day:
+                self.day, self.used = now // 1440, {}
             if now != self.minute:
                 self.minute, self.seen = now, {}
             self.seen[ip] = self.seen.get(ip, 0) + 1
-            return self.seen[ip] <= PER_MINUTE
+            if self.seen[ip] > PER_MINUTE:
+                return False
+            used = self.used.setdefault(ip, [0, 0])
+            used[0] += size
+            used[1] += comment
+            return used[0] <= DAY_BYTES and used[1] <= COMMENTS_PER_IP
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -200,8 +260,8 @@ class Server(ThreadingHTTPServer):
             log.error("error interno: %s", type(e).__name__)
 
 
-def serve(addr, store, cert, key):
-    server = Server(addr, store)
+def serve(addr, store, cert, key, acceso=None):
+    server = Server(addr, store, acceso)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
@@ -216,6 +276,7 @@ def main():
     ap.add_argument("--dir", default=os.environ.get("STATE_DIRECTORY", "registros"))
     ap.add_argument("--cert", required=True)
     ap.add_argument("--key", required=True)
+    ap.add_argument("--acceso", default=ARCHIVO)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     store = Store(a.dir)
@@ -229,7 +290,7 @@ def main():
             time.sleep(SWEEP_S)
 
     threading.Thread(target=sweeper, daemon=True).start()
-    server = serve((a.host, a.port), store, a.cert, a.key)
+    server = serve((a.host, a.port), store, a.cert, a.key, Acceso(a.acceso))
     log.info("escucho en %s:%d", a.host, a.port)
     server.serve_forever()
 

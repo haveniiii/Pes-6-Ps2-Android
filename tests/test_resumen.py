@@ -23,6 +23,7 @@ public class Main {
         try (BufferedReader r = new BufferedReader(new FileReader(a[1]))) { Resumen.equipo(r, out); }
         StringBuilder frames = new StringBuilder();
         try (InputStream in = new FileInputStream(a[2])) { Resumen.pila(in, frames); } catch (IOException e) { frames.setLength(0); }
+        if (a.length > 4) { System.out.print(Resumen.json(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[4])), "UTF-8"))); return; }
         System.out.print(out.append(",\\"cierre\\":{\\"motivo\\":5").append(frames).append("}}"));
     }
 }
@@ -77,10 +78,10 @@ def run(tmp_path_factory):
     subprocess.run(["javac", "-source", "11", "-target", "11", "-nowarn", "-d", d, d / "Main.java",
                     ROOT / "recomp/android/java/org/ps2recomp/pes6/Resumen.java"], check=True, capture_output=True)
 
-    def go(log=LOG, tel=TEL, tomb=TOMBSTONE, model="Redmi 12"):
+    def go(log=LOG, tel=TEL, tomb=TOMBSTONE, model="Redmi 12", extra=()):
         for name, data in (("log", log.encode()), ("tel", tel.encode()), ("tomb", tomb)):
             (d / name).write_bytes(data)
-        r = subprocess.run(["java", "-cp", d, "org.ps2recomp.pes6.Main", d / "log", d / "tel", d / "tomb", model], check=True, capture_output=True)
+        r = subprocess.run(["java", "-cp", d, "org.ps2recomp.pes6.Main", d / "log", d / "tel", d / "tomb", model, *extra], check=True, capture_output=True)
         return r.stdout.decode()
     return go
 
@@ -123,3 +124,10 @@ def test_lo_mas_largo_cabe_en_el_servidor(run):
     window = "".join(x + "\n" for x in LOG.splitlines() if x.startswith(("[cuadros]", "[pes6] logica", "[net] turno")))
     out = run(log=("[pes6] escena 8/1/2\n" + window * 210 + "[pes6] escena 5/0/0\n") * 20)
     assert len(out) < registros.MAX_BODY
+
+
+def test_texto_libre_como_json(run, tmp_path):
+    words = 'a"}, "telefono": "x" \\ \n\x00\x1b[2J </script> ñ 🎮 \u202e'
+    (tmp_path / "t").write_text(words, "utf-8")
+    out = run(extra=[tmp_path / "t"])
+    assert json.loads(out) == words and out.isascii() and "\x1b" not in out

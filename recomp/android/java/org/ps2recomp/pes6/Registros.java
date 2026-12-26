@@ -80,34 +80,38 @@ final class Registros {
     static void preguntar(Activity a, Runnable then) {
         if (prefs(a).contains("permiso") || !disponible(a)) { then.run(); return; }
         new AlertDialog.Builder(a)
-                .setTitle("¿Enviar registros para mejorar el juego?")
-                .setMessage("Se envían errores, fps, temperatura, batería, calidad de la conexión y el modelo del teléfono, con un "
+                .setTitle(Idioma.t("¿Enviar registros para mejorar el juego?", "Send logs to improve the game?"))
+                .setMessage(Idioma.t("Se envían errores, fps, temperatura, batería, calidad de la conexión y el modelo del teléfono, con un "
                         + "número al azar.\n\nNunca se envían tu nombre, tu IP, tu ubicación, tus partidas ni lo que pulsas. Se borran "
-                        + "a los 30 días.\n\nPuedes cambiarlo o borrarlos en la rueda de ajustes, REGISTROS.")
+                        + "a los 30 días.\n\nPuedes cambiarlo o borrarlos en la rueda de ajustes, REGISTROS.",
+                        "They include errors, fps, temperature, battery, connection quality and the phone model, with a random "
+                        + "number.\n\nYour name, IP, location, saved games and button presses are never sent. Logs are deleted after "
+                        + "30 days.\n\nYou can change this or delete them from the settings wheel, LOGS."))
                 .setCancelable(false)
-                .setPositiveButton("Sí, enviar", (d, w) -> { prefs(a).edit().putBoolean("permiso", true).commit(); then.run(); })
+                .setPositiveButton(Idioma.t("Sí, enviar", "Yes, send"), (d, w) -> { prefs(a).edit().putBoolean("permiso", true).commit(); then.run(); })
                 .setNegativeButton("No", (d, w) -> { prefs(a).edit().putBoolean("permiso", false).commit(); then.run(); })
                 .show();
     }
 
     /** El botón REGISTROS de la rueda de ajustes. */
     static void ajustes(Activity a) {
-        if (!disponible(a)) { Toast.makeText(a, "Esta versión no envía registros.", Toast.LENGTH_LONG).show(); return; }
+        if (!disponible(a)) { Toast.makeText(a, Idioma.t("Esta versión no envía registros.", "This version does not send logs."), Toast.LENGTH_LONG).show(); return; }
         boolean on = permitido(a);
         new AlertDialog.Builder(a)
-                .setTitle("Registros: " + (on ? "se envían" : "apagados"))
-                .setMessage("Errores, rendimiento y red, sin datos personales.")
-                .setPositiveButton(on ? "Dejar de enviar" : "Enviar", (d, w) -> {
+                .setTitle(on ? Idioma.t("Registros: se envían", "Logs: on") : Idioma.t("Registros: apagados", "Logs: off"))
+                .setMessage(Idioma.t("Errores, rendimiento y red, sin datos personales.", "Errors, performance and network, no personal data."))
+                .setPositiveButton(on ? Idioma.t("Dejar de enviar", "Stop sending") : Idioma.t("Enviar", "Send"), (d, w) -> {
                     prefs(a).edit().putBoolean("permiso", !on).commit();
                     if (on) enWorker(() -> vaciar(cola(a)));
-                    Toast.makeText(a, on ? "Ya no se envían registros." : "Se enviarán desde la próxima vez que abras el juego.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(a, on ? Idioma.t("Ya no se envían registros.", "Logs are no longer sent.")
+                            : Idioma.t("Se enviarán desde la próxima vez que abras el juego.", "They will be sent from the next time you open the game."), Toast.LENGTH_LONG).show();
                 })
-                .setNeutralButton("Borrar lo enviado", (d, w) -> enWorker(() -> {
+                .setNeutralButton(Idioma.t("Borrar lo enviado", "Delete what was sent"), (d, w) -> enWorker(() -> {
                     boolean ok = borrar(a);
-                    a.runOnUiThread(() -> Toast.makeText(a, ok ? "Se borraron los registros de este teléfono."
-                            : "No se pudo borrar: revisa la conexión y prueba de nuevo.", Toast.LENGTH_LONG).show());
+                    a.runOnUiThread(() -> Toast.makeText(a, ok ? Idioma.t("Se borraron los registros y comentarios de este teléfono.", "This phone's logs and comments were deleted.")
+                            : Idioma.t("No se pudo borrar: revisa la conexión y prueba de nuevo.", "Could not delete: check your connection and try again."), Toast.LENGTH_LONG).show());
                 }))
-                .setNegativeButton("Volver", null)
+                .setNegativeButton(Idioma.t("Volver", "Back"), null)
                 .show();
     }
 
@@ -321,7 +325,7 @@ final class Registros {
         } catch (IOException e) { return ""; }
     }
 
-    private static String telefono(Context c) {
+    static synchronized String telefono(Context c) {
         String id = prefs(c).getString("telefono", null);
         if (id == null) prefs(c).edit().putString("telefono", id = azar(16)).commit();
         return id;
@@ -360,6 +364,17 @@ final class Registros {
         }
     }
 
+    /** Un comentario escrito en Aviso: el código del servidor, o 0 sin conexión. Va aparte del permiso de los registros: lo manda la persona. */
+    static int comentar(Context c, String words) {
+        StringBuilder out = new StringBuilder("{\"v\":1");
+        Resumen.campo(out, "telefono", telefono(c));
+        Resumen.campo(out, "apk", version(c));
+        Resumen.campo(out, "marca", Resumen.limpio(Build.MANUFACTURER, 40));
+        Resumen.campo(out, "modelo", Resumen.limpio(Build.MODEL, 40));
+        out.append(",\"texto\":").append(Resumen.json(words)).append('}');
+        try { return pedir(c, "/v1/comentario", out.toString().getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { return 0; }
+    }
+
     private static boolean borrar(Context c) {
         vaciar(cola(c));
         String id = prefs(c).getString("telefono", null);
@@ -373,12 +388,13 @@ final class Registros {
         ended = false;
         base = null;
         running = false;
-        prefs(c).edit().remove("telefono").commit();
         return true;
     }
 
+    private static int pedir(Context c, String path, byte[] body) throws IOException { return pedir(c, path, body, null); }
+
     /** Prueba cada dirección de registros.txt: hay redes que no traducen el nombre. */
-    private static int pedir(Context c, String path, byte[] body) throws IOException {
+    static int pedir(Context c, String path, byte[] body, StringBuilder answer) throws IOException {
         IOException last = new IOException("sin direcciones");
         String hosts;
         try (InputStream in = c.getAssets().open("registros.txt")) { hosts = new String(leer(in), StandardCharsets.UTF_8); }
@@ -396,7 +412,9 @@ final class Registros {
                 h.setRequestProperty("User-Agent", "pes6");  // el de fábrica lleva el modelo y la versión exacta
                 h.setFixedLengthStreamingMode(body.length);
                 try (OutputStream o = h.getOutputStream()) { o.write(body); }
-                return h.getResponseCode();
+                int code = h.getResponseCode();
+                if (answer != null && code == 200) try (InputStream in = h.getInputStream()) { answer.append(new String(leer(in), StandardCharsets.UTF_8)); }
+                return code;
             } catch (IOException e) {
                 last = e;
             } catch (GeneralSecurityException e) {

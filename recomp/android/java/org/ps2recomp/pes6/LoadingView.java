@@ -19,10 +19,10 @@ import android.view.View;
 class LoadingView extends View {
 
     private static final String[] TIPS = {
-        "Quien reta elige la configuración del partido.",
-        "Cada jugador conserva su propia cámara y sus ajustes de pantalla.",
-        "Tras un gol, el rival puede saltar la repetición con START a los 10 segundos.",
-        "Con WiFi o buena señal, los botones responden más rápido.",
+        Idioma.t("Quien reta elige la configuración del partido.", "The challenger chooses the match settings."),
+        Idioma.t("Cada jugador conserva su propia cámara y sus ajustes de pantalla.", "Each player keeps their own camera and screen settings."),
+        Idioma.t("Tras un gol, el rival puede saltar la repetición con START a los 10 segundos.", "After a goal, the opponent can skip the replay with START after 10 seconds."),
+        Idioma.t("Con WiFi o buena señal, los botones responden más rápido.", "With WiFi or a good signal, the buttons respond faster."),
     };
     private static final int GOLD = 0xFFE3BC2C, INK = 0xFF2A2320;
 
@@ -37,9 +37,9 @@ class LoadingView extends View {
     LoadingView(Context context, String rival, boolean isHome) {
         super(context);
         this.rival = rival;
-        home = isHome ? "TÚ" : rival;
-        away = isHome ? rival : "TÚ";
-        setContentDescription("Preparando el partido contra " + rival);
+        home = isHome ? Idioma.t("TÚ", "YOU") : rival;
+        away = isHome ? rival : Idioma.t("TÚ", "YOU");
+        setContentDescription(Idioma.t("Preparando el partido contra ", "Preparing the match against ") + rival);
     }
 
     void setLoaded(int percent) { loaded = Math.max(loaded, Math.min(100, percent)); }
@@ -47,13 +47,19 @@ class LoadingView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         if (w <= 0 || h <= 0) return;
-        back = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888);  // es difuso: la mitad basta
+        back = fondo(w, h);
+    }
+
+    /** El fondo dorado con cintas; también es el de Estilo. */
+    static Bitmap fondo(int w, int h) {
+        Bitmap back = Bitmap.createBitmap(Math.max(1, w / 2), Math.max(1, h / 2), Bitmap.Config.ARGB_8888);  // es difuso: la mitad basta
         Canvas c = new Canvas(back);
         c.scale(h / 2160f, h / 2160f);
         paintBack(c, w * 1080f / h);
+        return back;
     }
 
-    private void paintBack(Canvas c, float w) {
+    private static void paintBack(Canvas c, float w) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(0, 0, w * .25f, 1080, new int[] {0xFFF8E7B4, 0xFFEBC583, 0xFFCF9650, 0xFF8F5A2C}, new float[] {0, .35f, .7f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, 1080, p);
@@ -124,16 +130,16 @@ class LoadingView extends View {
 
         box(canvas, 0, 0, w, 92, 0xFF45454A, 0xFF232327, 0);
         box(canvas, 0, 92, w, 96, GOLD, 0xFF8A6A10, 0);
-        text(canvas, "PARTIDO ONLINE", 130, 66, 52, Color.WHITE, Paint.Align.LEFT, w * .6f);
+        text(canvas, Idioma.t("PARTIDO ONLINE", "ONLINE MATCH"), 130, 66, 52, Color.WHITE, Paint.Align.LEFT, w * .6f);
 
         float half = Math.min(620, w * .36f);
-        team(canvas, mid - 80 - half, mid - 80, "HOME", home, 0xFF5C86C4, 0xFF24427C);
-        team(canvas, mid + 80, mid + 80 + half, "AWAY", away, 0xFFC96A5C, 0xFF7C2A24);
+        team(canvas, mid - 80 - half, mid - 80, Idioma.t("LOCAL", "HOME"), home, 0xFF5C86C4, 0xFF24427C);
+        team(canvas, mid + 80, mid + 80 + half, Idioma.t("VISITANTE", "AWAY"), away, 0xFFC96A5C, 0xFF7C2A24);
         box(canvas, mid - 58, 352, mid + 58, 428, 0xFF55555C, 0xFF26262B, 12);
         text(canvas, "VS", mid, 409, 54, Color.WHITE, Paint.Align.CENTER, 100);
 
         boolean ready = loaded >= 100;
-        String[] steps = {"Rival encontrado", "Preparando el partido", "Esperando a " + rival};
+        String[] steps = {Idioma.t("Rival encontrado", "Opponent found"), Idioma.t("Preparando el partido", "Preparing the match"), Idioma.t("Esperando a ", "Waiting for ") + rival};
         int now = ready ? 2 : 1;
         float l = mid - 430, r = mid + 430;
         for (int i = 0; i < 3; i++) {
@@ -141,7 +147,7 @@ class LoadingView extends View {
             box(canvas, l - 4, t - 4, r + 4, t + 70, 0xFF33302E, 0xFF33302E, 8);
             box(canvas, l, t, r, t + 66, i == now ? 0xFFF3D860 : 0xFFE9EAE8, i == now ? 0xFFC79A14 : 0xFFA9ADAE, 6);
             text(canvas, steps[i], l + 34, t + 48, 44, i > now ? 0xFF77736F : INK, Paint.Align.LEFT, 640);
-            if (i < now) text(canvas, "LISTO", r - 34, t + 47, 38, 0xFF2F6B2F, Paint.Align.RIGHT, 160);
+            if (i < now) text(canvas, Idioma.t("LISTO", "READY"), r - 34, t + 47, 38, 0xFF2F6B2F, Paint.Align.RIGHT, 160);
             else if (i == 1) text(canvas, loaded + " %", r - 34, t + 48, 42, INK, Paint.Align.RIGHT, 160);
         }
 
@@ -162,7 +168,7 @@ class LoadingView extends View {
         box(canvas, 0, 948, w, 1022, 0xFFDADCDC, 0xFF9DA1A2, 0);
         text(canvas, TIPS[(int) (time / 5000 % TIPS.length)], mid, 1000, 42, INK, Paint.Align.CENTER, w - 280);
         box(canvas, 0, 1022, w, 1080, 0xFF232327, 0xFF000000, 0);
-        text(canvas, "Mod PES6 HD Text Original creado por PityCharly.", mid, 1060, 26, 0xFFC8C8C8, Paint.Align.CENTER, w - 280);  // lo pide su licencia
+        text(canvas, Idioma.HD_TEXT, mid, 1060, 26, 0xFFC8C8C8, Paint.Align.CENTER, w - 280);  // lo pide su licencia
         canvas.restore();
         postInvalidateDelayed(33);
     }

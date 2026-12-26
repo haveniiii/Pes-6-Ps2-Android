@@ -1,4 +1,5 @@
 #include "pes6_online_match.h"
+#include "pes6_lang.h"
 #include "pes6_camera.h"
 #include "pes6_disc_id.h"
 #include "pes6_online_pause.h"
@@ -231,9 +232,9 @@ std::string outcome(const std::string &rival) {
     std::string how;
     std::getline(std::ifstream(file("partido.txt")), how);
     if (how == "fin") return "";
-    if (how == "perdido") return "Se perdió la conexión con " + rival + ".";
-    if (how == "separado") return "El partido se cortó: los dos equipos dejaron de coincidir.";
-    return "El partido se cerró antes de terminar.";
+    if (how == "perdido") return tr("Se perdió la conexión con ", "Connection lost with ") + rival + ".";
+    if (how == "separado") return tr("El partido se cortó: los dos equipos dejaron de coincidir.", "The match was cut: the two devices no longer matched.");
+    return tr("El partido se cerró antes de terminar.", "The match closed before it ended.");
 }
 
 void prepareMatch() {

@@ -31,6 +31,10 @@ int main() {
     CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 4 && ui.screen().help == "Buscando el servidor...");
     ui.step(v, Key::Ok);
     CHECK(ui.screen().title == "NETWORK" && f.log.empty());  // sin servidor no se entra
+    v.off = true;
+    ui.step(v, Key::Ok);
+    CHECK(ui.screen().title == "NETWORK" && f.log.empty() && ui.screen().help == "El online de esta versión de prueba terminó.");
+    v.off = false;
     v.online = true;
 
     // código: rueda, huecos y envío
@@ -95,5 +99,9 @@ int main() {
     CHECK(f.log == "codigo " && ui.screen().items[0] == "Código: K7M4Q2");
     ui.step(v, Key::Back); v.code.clear();
     CHECK(ui.step(v, Key::Back) == false);
+    setenv("PES6_LANG", "en", 1);
+    online::Ui en(f, "VICE");
+    en.step({}, Key::None);
+    if (en.screen().help != "Looking for the server..." || en.screen().items[0] != "Create match" || en.screen().items[3] != "Name: VICE") return std::puts("inglés"), 1;
     return 0;
 }

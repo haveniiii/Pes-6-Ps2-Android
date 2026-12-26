@@ -7,7 +7,7 @@ Todo es UDP en un puerto, el mismo socket del partido: así la dirección que ve
     "P2S1" tipo(1) y luego líneas UTF-8 "clave=valor"
 
   teléfono -> servidor (todo menos HELLO lleva token=)
-    1 HELLO   name game [ping] [local] [token]   cada 2 s; `game` = versión y datos: solo se ven quienes coinciden
+    1 HELLO   name game [ping] [local] [token] [acceso=clave.teléfono]   cada 2 s; `game` = versión y datos: solo se ven quienes coinciden
     3 ROOMS                      -> 4 ROOMS
     5 ENTER   id                 -> 6 ROOM a todos los de la sala
     7 LEAVE                      -> 6 ROOM vacío
@@ -20,7 +20,7 @@ Todo es UDP en un puerto, el mismo socket del partido: así la dirección que ve
    21 BYE
   servidor -> teléfono
     2 WELCOME token id
-    8 ERROR   why = gone busy full self tries declined expired
+    8 ERROR   why = gone busy full self tries declined expired off (APK de prueba sin online: acceso.py)
    12 MATCH   session side peer local delay name
 
 UDP pierde paquetes: cada HELLO se contesta con WELCOME y con todo lo vigente (sala, código, reto o partido), así que un
@@ -36,6 +36,8 @@ import logging
 import math
 import secrets
 import time
+
+from acceso import ARCHIVO, Acceso
 
 MAGIC, GAME = b"P2S1", b"P2L"
 HELLO, WELCOME, ROOMS_Q, ROOMS, ENTER, ROOM, LEAVE, ERROR, CODE_Q, CODE, USE, MATCH, INVITE_Q, INVITE, ANSWER = range(1, 16)
@@ -94,8 +96,9 @@ class Match:
 
 
 class Server(asyncio.DatagramProtocol):
-    def __init__(self, rooms, clock=time.monotonic):
+    def __init__(self, rooms, clock=time.monotonic, acceso=None):
         self.rooms, self.clock = rooms, clock
+        self.acceso = acceso or Acceso(clock=clock)
         self.clients = {}  # dirección -> Client
         self.codes = {}    # código -> (Client, vence)
         self.invites = {}  # (quien reta, retado) -> vence
@@ -154,6 +157,10 @@ class Server(asyncio.DatagramProtocol):
         elif kind == BYE:
             self.drop(c)
 
+    def off(self, kv):
+        clave, dot, phone = kv.get("acceso", "").partition(".")
+        return bool(dot) and self.acceso.estado(clave, phone) not in (None, "activa")
+
     def hello(self, c, kv, addr, now):
         token = kv.get("token")
         if c is None and token:  # el mismo teléfono desde otra dirección (cambió de WiFi a 4G)
@@ -162,6 +169,10 @@ class Server(asyncio.DatagramProtocol):
                 del self.clients[c.addr]
                 c.addr = addr
                 self.clients[addr] = c
+        if not (c and c.match) and self.off(kv):  # un partido en curso se termina
+            if c and token == c.token:
+                self.drop(c)
+            return self.transport.sendto(MAGIC + bytes([ERROR]) + b"why=off", addr)
         if c is None:
             if len(self.clients) >= MAX_CLIENTS or sum(a[0] == addr[0] for a in self.clients) >= MAX_PER_IP:
                 return
@@ -344,9 +355,10 @@ async def main():
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=27710)
     ap.add_argument("--room", action="append")
+    ap.add_argument("--acceso", default=ARCHIVO)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    server = Server([clean(r, 24) for r in a.room or ("Sala 1", "Sala 2", "Sala 3")])
+    server = Server([clean(r, 24) for r in a.room or ("Sala 1", "Sala 2", "Sala 3")], acceso=Acceso(a.acceso))
     await asyncio.get_running_loop().create_datagram_endpoint(lambda: server, local_addr=(a.host, a.port))
     log.info("escucho en %s:%d", a.host, a.port)
     while True:
