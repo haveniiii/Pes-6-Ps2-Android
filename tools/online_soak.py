@@ -9,12 +9,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import pes6_menu  # noqa: E402
 import pes6_pilot as pilot  # noqa: E402
 
 X, O, T, S, ST, U, R, D, L, L1, R1 = 0x4000, 0x2000, 0x1000, 0x8000, 0x8, 0x10, 0x20, 0x40, 0x80, 0x400, 0x800
 OUT = ROOT / "build-qa" / "tanda"
 LIMIT = 45 * 60  # s; un partido de 10 minutos con alargue y penales cabe de sobra
-STUCK = 8 * 60   # s sin que se mueva el reloj; los penales van enteros con el reloj quieto
+STUCK = 12 * 60   # s sin que se mueva el reloj; los penales van enteros con el reloj quieto
 
 
 class Side:
@@ -83,7 +84,7 @@ def differ(a, b):  # cuántas se compararon y los vblank que no coinciden
 class Reader:  # lo nuevo del registro
     def __init__(self, path):
         self.path, self.at = path, 0
-        self.clock, self.scene, self.opened, self.back = None, "", 0, 0
+        self.clock, self.scene, self.opened, self.back, self.menu = None, "", 0, 0, False
         self.moved = time.time()
 
     def read(self):
@@ -98,6 +99,8 @@ class Reader:  # lo nuevo del registro
                 self.clock, self.moved = int(m[1]), time.time()
         for m in re.finditer(r"escena (\S+)", text):
             self.scene = m[1]
+        for m in re.finditer(r"activate (\d+) \(0x008f6000", text):
+            self.menu = m[1] == "13"  # descanso o resultado: ahí un X a ciegas puede empezar otro partido
         self.opened += text.count("pausa: abierta")
         self.back += text.count("de vuelta")
 
@@ -138,20 +141,37 @@ def play(n, exe, args):
                     [s.pad(0) for s in sides]
                     time.sleep(.2)
                     rng.choice(sides).tap(ST)
-            elif log.clock == 0 and log.scene.startswith("8/"):  # un toque por mirada: un X de más en el menú del final empieza otro partido
+            elif log.clock == 0 and log.scene.startswith("8/"):  # mira antes de tocar: un X de más en el menú del final empieza otro partido
                 words, s = sides[0].text(), rng.choice(sides)
-                if "Play again" in words:  # la segunda opción sale
-                    s.tap(D)
-                    time.sleep(.4)
-                    s.tap(X)
-                    time.sleep(3)
-                elif words and rng.random() < .3:
-                    for _ in range(2):  # la lista de pateadores: triángulo suelta al elegido, otro va a "Exit" y X sale
-                        s.tap(T)
-                        time.sleep(.3)
-                    s.tap(X)
+                log.read()
+                if "Play again" in words:
+                    try:
+                        if pes6_menu.Menu(s.dir, s.dir / "pad").go("To Mode Select menu"):
+                            s.tap(X)
+                            time.sleep(3)
+                    except TimeoutError:
+                        pass  # se está cerrando
+                elif log.menu:
+                    if "To Mode Select" in words:  # un descanso: la primera opción sigue el partido
+                        s.tap(X)
+                    time.sleep(.5)
+                elif "Highlights" in words:
+                    s.tap(ST)
+                    time.sleep(.5)
+                elif "Exit" in words:  # la lista de pateadores: triángulo suelta al elegido, otro va a "Exit" y X sale
+                    for s in sides:
+                        for b in (T, T, X):
+                            s.tap(b)
+                            time.sleep(.3)
                 elif words:
-                    s.tap(rng.choice((X, X, ST)))
+                    for s in sides:  # con un toque corto los penales entran todos y la muerte súbita no termina: algunos van con toda la fuerza
+                        s.tap(X | rng.choice((0, L, R)), rng.choice((.08, .08, .7)))
+                        time.sleep(.2)
+                        log.read()
+                        if log.menu:
+                            break
+                    if rng.random() < .3:
+                        rng.choice(sides).tap(ST)
             else:  # menús, presentación, saques, entretiempo y final
                 for s in sides:
                     if log.clock is None or log.clock == 0 and "4/" in log.scene and rng.random() < .3:
