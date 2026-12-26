@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -135,8 +136,17 @@ int main(int argc, char **argv) {
         std::memcpy(vram, vramImage.data(), PS2_GS_VRAM_SIZE);
         gs.reset();
         const auto t0 = std::chrono::steady_clock::now();
-        for (const auto &[off, size] : packets)
+        // PS2X_BENCH_MS: reparte los envios en ese tiempo, como el juego en vivo (la GPU del telefono baja el reloj con carga parcial).
+        const char *paceEnv = std::getenv("PS2X_BENCH_MS");
+        const double paceMs = paceEnv ? std::atof(paceEnv) : 0.0;
+        size_t sent = 0;
+        for (const auto &[off, size] : packets) {
+            if (paceMs > 0.0 && sent % 64u == 0u)
+                std::this_thread::sleep_until(t0 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                       std::chrono::duration<double, std::milli>(paceMs * double(sent) / double(packets.size()))));
+            ++sent;
             gs.processGIFPacket(stream.data() + off, size);
+        }
         gs.syncVramForDebug(); // = backend Flush + Sync, y vacia el acumulador de PS2X_COALESCE_MERGE
         best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
         uint64_t h = 1469598103934665603ull;

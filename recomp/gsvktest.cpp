@@ -327,6 +327,30 @@ bool render_to_texture(std::string &why) {
     }, 6u | (1u << 4) | (1u << 8));
 }
 
+// A draw without Z between two with Z shares their render pass: it must ignore the depth and leave it as it was.
+bool z_off_between(std::string &why) {
+    Scene ref(false), vk(true);
+    auto draw = [](Scene &s) {
+        const uint64_t zbuf = uint64_t(kZbp) | (uint64_t(GS_PSM_Z32 & 0xF) << 24);
+        const auto quad = [&](uint32_t r, uint32_t g, uint32_t b, uint32_t x, uint32_t z, uint64_t ztst, bool mask) {
+            s.gs.writeRegister(GS_REG_TEST_1, uint64_t(1) << 16 | ztst << 17);
+            s.gs.writeRegister(GS_REG_ZBUF_1, zbuf | uint64_t(mask) << 32);
+            s.prim(6);
+            s.color(r, g, b);
+            s.vertex(x, 0, z);
+            s.vertex(x + 32, 32, z);
+        };
+        quad(255, 0, 0, 0, 0x2000, 1, false);  // ALWAYS, writes
+        quad(0, 255, 0, 16, 0x1000, 1, true);  // no Z
+        quad(0, 0, 255, 8, 0x1800, 2, false);  // GEQUAL: behind the first, in front of nothing
+    };
+    if (!runBoth(draw, ref, vk, why))
+        return false;
+    const size_t diff = diffPixels(ref, vk, 0, 0, 64, 40);
+    why = std::to_string(diff) + " differ; z " + std::to_string(vk.depth(20, 10)) + " ref " + std::to_string(ref.depth(20, 10));
+    return diff == 0 && vk.depth(20, 10) == ref.depth(20, 10) && vk.depth(36, 10) == ref.depth(36, 10);
+}
+
 // DATE: left half has alpha MSB set, right half clear; a DATM=0 draw over both must only paint the right half.
 bool date_mask(std::string &why) {
     Scene ref(false), vk(true);
@@ -361,13 +385,14 @@ bool date_mask(std::string &why) {
 }
 
 int main(int argc, char **argv) {
+    setenv("PS2X_COALESCE_MERGE", "0", 0);  // los casos leen el backend directo: sin primitivas esperando en el frontend
     const std::vector<std::pair<const char *, bool (*)(std::string &)>> cases = {
         {"tri_flat", tri_flat},         {"sprite", sprite},
         {"scissor_clip", scissor_clip}, {"zmask", zmask},
         {"read_after_draw", read_after_draw}, {"upload_over_rt", upload_over_rt},
         {"tex_ct32", tex_ct32},         {"tex_t8_modulate", tex_t8_modulate},
         {"blend_alpha", blend_alpha},   {"render_to_texture", render_to_texture},
-        {"date_mask", date_mask}};
+        {"date_mask", date_mask},     {"z_off_between", z_off_between}};
     int failed = 0;
     for (const auto &[name, fn] : cases) {
         if (argc > 1 && std::strcmp(argv[1], name) != 0)

@@ -17,4 +17,8 @@ la zona de OsdConfig; el runtime daba hora local y perdía el horario de verano.
 Comprobado en el Mac el 2026-12-23, cerrando el juego entre guardar y cargar: Copa, y Edición (va en el archivo de opciones:
 se graba desde Options, no al salir de Edit). También Liga, en el espacio 2 de la misma tarjeta.
 
+Comprobado en el Mac el 2026-12-26 con `tools/pes6_master.py` (tarjeta propia, sin Jev): 5 fechas de Liga Máster y 3 ciclos de guardar, cerrar
+y cargar. Volvieron igual la fecha, el rival, los fondos y los sueldos. Dos guardados seguidos del mismo punto cambian ~350 bytes.
+Falta una temporada entera. Con `PS2X_UNTHROTTLED` el juego no lee la tarjeta: no sirve para probar esto.
+
 Sin probar: repeticiones y la ranura 2. El espacio libre siempre dice 8192 KB (no se descuenta).

@@ -1,0 +1,32 @@
+# Partidos seguidos en caliente y pases de dibujo
+
+Redmi, 2x/1080, COM contra COM, 10 min, con `tools/pes6_heat.py` (sin `PS2X_DEEP`). "Jugando" son ventanas de 5 s con el reloj corriendo.
+
+| | Jugando: ventanas | media | mínimo | < 58 | batería |
+|---|---|---|---|---|---|
+| Antes, partidos 1 y 2 seguidos | 227 | 59,87 | 55,4 | 3 | hasta 38,6 °C |
+| Con el arreglo de abajo, 1 partido | 111 | 59,92 | 58,6 | 0 | hasta 36 °C |
+
+El segundo no es tan caliente como el primero: falta repetir dos seguidos con esta versión. Sin cortes de audio en el nuevo.
+
+- La caída a ~15 era la primera ventana de carga al abrir el juego, no un partido.
+- Entretiempo: de 50,6 a 56,7. Primeros planos y Highlights siguen bajando: 43–56.
+
+## Causa y arreglo
+
+En esas escenas el límite es la GPU: ~14 ms por cuadro para ~16 pantallas de relleno; 5 a 9 son copias enteras del cuadro que hacen el
+desenfoque del fondo. La CPU del juego va en ~10 ms.
+
+PES 6 alterna dibujos con y sin Z, y cada cambio cortaba el pase: en una GPU por mosaicos eso guarda y vuelve a cargar color y Z enteros.
+Ahora un dibujo sin Z sigue en el pase abierto con Z (prueba ALWAYS, sin escribir). Imagen idéntica byte a byte. `gsbench` en el teléfono,
+ms de GPU por grabación, 3 vueltas: festejo ~2760 → ~2600 (−6 %), otra escena de partido ~1460 → ~1125 (−23 %), repetición igual.
+
+## Probado y descartado, medido en el teléfono
+
+- Juntar las copias del desenfoque en un solo pase con hasta 9 lecturas: más lento (2600 → 3060–3450), aunque la imagen salía igual.
+- Adivinar los adjuntos (Z, DATE) del pase siguiente: igual.
+- Tratar FIX = 1,0 como escritura directa: igual.
+- Coordenadas ya divididas en el vértice y sin REGION_CLAMP: −4 %, pero cambia el borde de la imagen.
+- El reloj de la GPU: a ritmo real tarda lo mismo que a toda velocidad en el festejo; no baja con esa carga.
+
+`gsvktest`: 12 de 12, con un caso nuevo para el pase compartido. Fallaba desde que el frontend junta primitivas; el programa ahora lo apaga.
