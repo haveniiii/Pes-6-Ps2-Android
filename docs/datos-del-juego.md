@@ -118,9 +118,22 @@ clave[i % 446]`; la clave está en `memorycard.ovl`. `pes6_data.py compare` comp
 | 37116 | Jugadores |
 | 657956 / 659635 | Dorsales de 23 / de 32 |
 | 664372 / 667730 | Plantillas de 23 / de 32 |
-| 677202 | Formaciones, 364 por equipo |
+| 677202 | Formaciones, 364 por equipo, por número de equipo (selecciones incluidas): ver abajo |
 | 751472 | 140 clubes × 88: nombre, sigla en +49, escudo en +60, estadio en +81 |
 | 763804 / 786332 | Camisetas de selección × 352 / de club × 544 |
+
+### Formación de un equipo (364 bytes)
+
+Deducido comparando los 204 equipos y comprobado en el juego con Real Madrid y Barcelona.
+
+- `+0` número del equipo; `+2` sigla; `+6` orden de la plantilla (32). Los 11 primeros son los titulares.
+- `+111` quién patea faltas y córners (4), `+115` penales, `+116` capitán: posición en ese orden, desde 0.
+- `+118`, `+200` y `+282`: tres formaciones de 82 bytes, casi siempre iguales. Cada una trae 10 pares fondo y lado (el arquero no va), el puesto de los 11
+  desde `+20` y las flechas de los 11 desde `+31`. Fondo crece hacia el arco rival (6–46); lado va de 0 (izquierda) a 104 (derecha).
+- Puestos: 0 arquero; 1–7 central; 8 y 9 lateral izquierdo y derecho; 0x0A–0x0E volante defensivo; 0x0F y 0x10 carrilero izquierdo y derecho; 0x11–0x15
+  mediocentro; 0x16 y 0x17 volante izquierdo y derecho; 0x18–0x1C enganche; 0x1D y 0x1E extremo izquierdo y derecho; 0x1F–0x23 segundo delantero; 0x24–0x28
+  delantero centro. En los grupos de cinco, el número bajo es el lado izquierdo y el alto el derecho.
+- El juego arma solo el nombre del esquema: con dos extremos, un 4-2-3-1 se muestra como «4-2-1-3».
 
 ## Camisetas
 
@@ -252,8 +265,9 @@ Elche CF. Los jugadores nuevos ocupan las fichas de relleno de los equipos 186�
 - **Club nuevo:** Elche CF sale en Liga Española en Exhibition y en LEAGUE, con su nombre, su sigla y su plantilla. El escudo sigue siendo el del Mallorca: no se
   cambió. La bandera de la tribuna también usa ese escudo.
 - **Camiseta:** la editada en la partida reemplaza a la del disco, en el menú y en la cancha.
-- **Alineación:** el juego toma los 11 primeros de la plantilla con la formación de 2006. Con las plantillas nuevas eso deja a jugadores fuera de lugar
-  (Mbappé de volante izquierdo, Dumfries de central): cada club necesita también su formación.
+- **Alineación:** el juego toma los 11 primeros de la plantilla con la formación guardada. Con la de 2006, Mbappé salía de volante izquierdo y Dumfries de
+  central. Escribiendo formación, titulares y puestos salen bien: Dumfries de lateral derecho y Mbappé de delantero. Los partidos de la tabla se jugaron antes
+  de este cambio.
 - **Partidos:** tres Madrid–Barcelona completos de 10 minutos con cada juego de datos, máquina contra máquina en Regular. Todos llegaron al final.
 
 | | Resultados | Tiros por partido (los dos equipos) | Posesión del Madrid |
