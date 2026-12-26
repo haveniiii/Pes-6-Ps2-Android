@@ -219,6 +219,29 @@ copia nada suyo. Parte de la edición española y lleva el código SLES_789.20; 
 - **Estadios:** cambió archivos de estadio desde 7081 y la tabla de datos de `0x3A9C90` (20 bytes: capacidad, año, y tres valores más).
 - **Caras:** 1891–2937 no cambian, pero sí el número de cara o de pelo de muchos jugadores.
 
+## Otro camino: todo en la partida de opciones
+
+Se comparó también *PES6 Absolute Patch 2006* (casver, versión del 18-12-2024), hecho sobre SLES-54203. Sin permiso del autor: solo para estudiarlo. No se
+ejecutó. En el disco, el ejecutable, los `.ovl`, los jugadores y las camisetas son idénticos al original; cambian 258 archivos de `0_TEXT` (1, 6745–6768 y
+desde 6924, casi todos de estadio) y 59 de `E_TEXT`. **Todo lo de equipos está en la partida**, que `decode_save()` abre con sus sumas correctas:
+
+- **Camisetas:** los 27 clubes sin una propia tienen editado su registro (763804 / 786332), con diseños y colores del editor del juego. No hay texturas
+  nuevas. También editó así el lugar 166, que sí tiene camiseta en el disco (pasó de Bayern a Shakhtar): falta ver en el juego cuál de las dos se dibuja.
+- **Marcas de las camisetas:** desde 876620, 80 lugares de 608 bytes; usa 79 (el original, 10).
+- **Escudos:** desde 911144, 164 bytes de índice y 50 lugares de 5.184 bytes; en cada uno cabe un escudo de 128 colores o dos de 16 (2.176 cada uno, según
+  los editores de PC). Los clubes usan 49 escudos propios, con números desde 292 (grandes) y 342 (chicos) en el campo +60 del club.
+- **Clubes:** reescribe nombre y sigla en 751472, 26 nombres de estadio y las ligas. Cambia 1.477 nombres de jugador y 39 plantillas. Puso la Bundesliga en
+  186–203.
+- **Letras:** además de las del disco usa `ß ê Ç ć ł Ż` en jugadores; indica que se pueden escribir, pero falta verlas dibujadas. En la camiseta usa solo A–Z.
+
+| | Partida de opciones | Disco |
+|---|---|---|
+| Ejemplo | Absolute | Liga Chilena |
+| Camiseta | Diseños del editor, con colores y marcas | Textura propia, con todo el detalle |
+| Cambios al programa | Ninguno | Lista de camisetas en el ejecutable |
+| Límite | 80 marcas; 50 escudos grandes o 100 chicos | El tamaño del disco |
+| Cuidado | Reemplaza las opciones de cada jugador | Hay que rehacer los archivos del disco |
+
 ## Fuentes
 
 - Posiciones de la partida y bits del jugador: código público de PES Editor (Compulsion, Juce; PeterC10/PESEditor), sin licencia. Se usó como
