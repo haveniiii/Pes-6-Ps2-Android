@@ -36,3 +36,6 @@ def test_accepts_a_challenge_in_the_room():
         server.datagram_received(s.MAGIC + bytes([kind]) + f"token={token}\n{line}".encode(), you)
         deliver()
     assert (match[0]["name"], match[0]["side"]) == ("ANA", "1")  # el que reta es el local
+    server.datagram_received(mac.hello(), me)  # al volver del partido, el servidor repite el mismo
+    deliver()
+    assert len(match) == 1 and server.clients[me].match is None

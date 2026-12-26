@@ -22,7 +22,7 @@ class Lobby:
     def __init__(self, server, name, game, room):
         self.server = socket.gethostbyname(server[0]), server[1]
         self.name, self.game, self.room = name, game, room
-        self.token, self.inside, self.players = "", False, None
+        self.token, self.inside, self.players, self.played = "", False, None, None
         self.open(0)
 
     def open(self, port):
@@ -67,6 +67,10 @@ class Lobby:
         elif kind == s.INVITE and kv["to"].split("|")[0] != kv["from"].split("|")[0]:
             self.send(s.ANSWER, player=kv["from"].split("|")[0], ok=1)
         elif kind == s.MATCH:
+            if kv["session"] == self.played:  # el servidor lo repite hasta saber que terminó
+                self.send(s.OVER)
+                return None
+            self.played = kv["session"]
             return kv
 
     def wait(self):

@@ -86,16 +86,16 @@ def test_https_y_sin_ip_en_el_registro(store, tmp_path, caplog, capfd):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
 
-    def post(path, body):
+    def post(path, body, **headers):
         c = http.client.HTTPSConnection("localhost", port, context=ssl.create_default_context(cafile=str(cert)), timeout=5)
-        c.request("POST", path, body)
+        c.request("POST", path, body, headers)
         return c.getresponse().status
 
     with caplog.at_level(logging.DEBUG):
         assert post("/v1/registro", json.dumps(GOOD)) == 204
         assert post("/v1/registro", "{") == 400
         assert post("/v1/registro", "[" * 100000) == 400
-        assert post("/v1/registro", "x" * (r.MAX_BODY + 1)) == 413
+        assert post("/v1/registro", None, **{"Content-Length": str(r.MAX_BODY + 1)}) == 413  # contesta sin leerlo
         assert post("/otra", "{}") == 404
         assert post("/v1/borrar", json.dumps({"telefono": PHONE})) == 204
         plain = http.client.HTTPConnection("127.0.0.1", port, timeout=5)  # sin TLS: se corta
