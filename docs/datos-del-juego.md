@@ -135,6 +135,21 @@ Deducido comparando los 204 equipos y comprobado en el juego con Real Madrid y B
   delantero centro. En los grupos de cinco, el número bajo es el lado izquierdo y el alto el derecho.
 - El juego arma solo el nombre del esquema: con dos extremos, un 4-2-3-1 se muestra como «4-2-1-3».
 
+Esquemas para la lista de diciembre de 2026 (código del puesto, fondo y lado). Salen de los valores típicos de las formaciones originales y se vieron en el
+juego los cinco, con un partido completo de cada uno:
+
+| Esquema | Equipos | Defensa | Medio y ataque |
+|---|---|---|---|
+| 4-2-3-1 | 90 | línea de 4 | 0x0A 21,42 · 0x15 23,62 · 0x1A 31,52 · 0x1E 36,84 · 0x1D 36,20 · 0x26 43,52 |
+| 4-3-3 | 69 | línea de 4 | 0x0C 19,52 · 0x15 25,66 · 0x11 25,38 · 0x1E 36,84 · 0x1D 36,20 · 0x26 43,52 |
+| 3-5-2 | 9 | línea de 3 | 0x0C 19,52 · 0x15 26,63 · 0x11 24,41 · 0x10 24,89 · 0x0F 24,14 · 0x28 40,62 · 0x24 41,42 |
+| 4-4-2 | 8 | línea de 4 | 0x15 23,62 · 0x11 23,43 · 0x17 28,81 · 0x16 28,23 · 0x28 40,62 · 0x24 41,42 |
+| 3-4-3 | 1 | línea de 3 | 0x15 23,62 · 0x11 23,42 · 0x10 24,89 · 0x0F 24,14 · 0x1E 36,84 · 0x1D 36,20 · 0x26 43,52 |
+
+Línea de 4: 0x07 9,63 · 0x01 9,40 · 0x09 13,88 · 0x08 13,16. Línea de 3: 0x07 11,72 · 0x03 9,52 · 0x01 11,32. Flechas, la más común en los originales para cada
+puesto: 0 centrales y enganche, 1 volante defensivo, 17 laterales, carrileros y mediocentros, 24 volante derecho y extremo derecho, 48 los izquierdos, 16
+delanteros. Capitán: el real si es titular (138 de 177 equipos), si no el de más nivel. Los pateadores se calculan por habilidad.
+
 ## Camisetas
 
 - `0_TEXT` 5473–6792: **110 equipos con camiseta propia × 4 × 3 archivos** (textura, números, letras). En Arsenal las cuatro son portero, portero,
