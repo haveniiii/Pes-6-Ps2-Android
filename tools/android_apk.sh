@@ -86,14 +86,14 @@ fi
 FIRMA=${PES6_FIRMA:-$HOME/.config/pes6/firma}
 KS=$ROOT/build-android/debug.keystore
 if [ -f "$FIRMA/pes6.keystore" ]; then
-    SIGN=(--ks "$FIRMA/pes6.keystore" --ks-pass "file:$FIRMA/contrasena.txt" --lineage "$FIRMA/cambio-de-firma.bin" --rotation-min-sdk-version 28 --v2-signing-enabled false)
+    SIGN=(--ks "$FIRMA/pes6.keystore" --ks-pass "file:$FIRMA/contrasena.txt" --lineage "$FIRMA/cambio-de-firma.bin" --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false)
 elif [ -n "$PERSONAL$CLAVE" ]; then echo "PARADA: falta la firma en $FIRMA; sin ella no se instala encima de las APK ya entregadas"; exit 1
 else SIGN=(--ks "$KS" --ks-pass pass:android --key-pass pass:android)
 fi
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 "$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$APK"
-"$BT/apksigner" sign "${SIGN[@]}" "$APK"
+"$BT/apksigner" sign "${SIGN[@]}" "$APK" || { rm -f "$APK"; echo "PARADA: no se pudo firmar"; exit 1; }
 rm "$OUT/stage/base.apk"
 ls -lh "$APK"
 if [ -n "$INSTALL" ]; then "$SDK/platform-tools/adb" install -r "$APK"; fi
