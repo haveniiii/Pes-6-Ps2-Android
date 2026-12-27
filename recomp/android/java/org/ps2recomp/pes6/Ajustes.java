@@ -117,7 +117,8 @@ final class Ajustes {
         if (!traeMod(a)) return null;
         LinearLayout row = Estilo.panel(a, "PES 2026");
         Interruptor s = new Interruptor(a, mod(a));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 210), Estilo.dp(a, 48));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 150), Estilo.dp(a, 38));
+        p.topMargin = p.bottomMargin = Estilo.dp(a, 7);
         p.gravity = Gravity.CENTER_HORIZONTAL;
         row.addView(s, p);
         TextView t = Estilo.texto(a, "", 15.5f, Estilo.INK, false);

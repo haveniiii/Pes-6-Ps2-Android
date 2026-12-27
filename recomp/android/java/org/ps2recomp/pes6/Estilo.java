@@ -120,13 +120,17 @@ final class Estilo {
         return t;
     }
 
+    static Typeface fuente(Activity a) {
+        if (font == null) font = Typeface.createFromAsset(a.getAssets(), "letra_hd.ttf");
+        return font;
+    }
+
     /** size es el alto de la letra del juego, de borde a borde; bold la engorda un poco. */
     static <T extends TextView> T letra(Activity a, T t, String s, float size, int color, boolean bold) {
-        if (font == null) font = Typeface.createFromAsset(a.getAssets(), "letra_hd.ttf");
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setTypeface(font);
+        t.setTypeface(fuente(a));
         t.setIncludeFontPadding(false);
         t.getPaint().setStyle(Paint.Style.FILL_AND_STROKE);
         t.getPaint().setStrokeWidth(t.getTextSize() * (bold ? .035f : .02f));
