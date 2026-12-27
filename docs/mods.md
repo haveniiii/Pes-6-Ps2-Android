@@ -25,7 +25,12 @@ dañado, el juego abre sin mod y avisa (en el Mac, en la consola).
 - **Al empezar el partido** cada lado manda además el crc32 en su ficha (`PadCard`). Si no coincide, o el mod no cargó, se cierra con un aviso.
 - **Los datos:** el partido no lee tarjetas. Las imágenes y los cambios al ejecutable entran igual que siempre; los de `partida.bin` se escriben en la
   memoria (`patchMemory`) en el primer turno, antes de elegir equipos y en el mismo punto en los dos. Lo que cada uno haya editado no participa.
-- **Direcciones** (`kPlaces`): PENDIENTES de medir con el juego, con `tools/pes6_ram_map.py`.
+- **Direcciones** (`kPlaces`): el juego tiene la partida entera, descifrada y en el mismo orden, desde `0x1834AA4`: un dato está en esa dirección más
+  su posición. Medido con `tools/pes6_ram_map.py`.
+- **Si el mod no carga:** la app avisa, abre sin él y en las salas aparece sin mod. Si carga al abrir pero no en el proceso del partido
+  (`PES6_ONLINE_MOD` dice con cuál se armó la sala), el partido se cierra en los dos lados con un aviso.
+- **Probado en el Mac (27-12-2026):** un partido completo con mod en los dos lados, 276 comparaciones de memoria iguales, y otro sin mod, 274 iguales.
+  Uno con mod contra uno sin él se cierra en los dos.
 
 ## El archivo
 

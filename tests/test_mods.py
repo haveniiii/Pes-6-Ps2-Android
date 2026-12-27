@@ -109,6 +109,16 @@ class ModsTest(unittest.TestCase):
         self.run_mod()
         self.assertTrue(self.read(self.card() / SAVE) == self.plain(bytes(newer)))
 
+    def test_two_at_once(self):
+        self.zip()
+        for _ in range(5):
+            shutil.rmtree(self.disc / "mods", ignore_errors=True)
+            both = [subprocess.Popen([self.exe, self.disc, self.mods], stdout=subprocess.PIPE, text=True) for _ in range(4)]
+            for p in both:
+                out = p.communicate(timeout=30)[0].split("|")
+                self.assertEqual((p.returncode, out[:3]), (0, [str(self.card()), "liga", ""]))
+            self.assertTrue(self.read(self.card() / SAVE) == self.plain(self.new))
+
     def test_without_a_save_waits_for_the_game_to_create_it(self):
         shutil.rmtree(self.disc / "mc0")
         self.zip()

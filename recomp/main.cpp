@@ -156,10 +156,13 @@ int main(int argc, char *argv[]) {
         }
         {
             const bool match = std::getenv("PES6_ONLINE_MATCH") != nullptr;  // no usa tarjeta: escribe los cambios en la memoria (pes6_online_match.cpp)
-            const char *folder = std::getenv("PES6_MODS");
+            const char *folder = std::getenv("PES6_MODS"), *agreed = std::getenv("PES6_ONLINE_MOD");
+            if (match && agreed && !*agreed) folder = "";  // la sala se armó sin mod: el partido tampoco lo lleva
             pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
             std::shared_ptr<const pes6::mods::Images> images;
+            pes6::mods::Bytes changes;
             if (mod.error.empty()) try {
+                if (!mod.id.empty()) changes = pes6::mods::readFile(mod.changes);
                 if (!mod.images.empty()) images = std::make_shared<pes6::mods::Images>(elf.parent_path() / "0_TEXT.AFS", mod.images);
                 if (!mod.program.empty()) pes6::mods::patchProgram(runtime.memory().getRDRAM(), pes6::mods::readFile(mod.program));
             } catch (const std::exception &e) {
@@ -168,7 +171,7 @@ int main(int argc, char *argv[]) {
             if (!mod.error.empty()) {
                 std::cout << "[mods] " << mod.name << ": " << mod.error << "; se juega sin el mod" << std::endl;
 #if defined(__ANDROID__)
-                if (!match) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ".").c_str(), nullptr);
+                if (!match) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ". Se juega sin él, también en el online.").c_str(), nullptr);
 #endif
             } else if (!mod.card.empty()) {
                 PS2Runtime::IoPaths paths = PS2Runtime::getIoPaths();
@@ -176,7 +179,10 @@ int main(int argc, char *argv[]) {
                 if (images)  // el disco no se toca: cada lectura de 0_TEXT.AFS toma del mod lo que cambia
                     paths.cdVirtual["0_text.afs"] = {images->size(), [images](uint64_t at, uint8_t *dst, size_t n) { return images->read(at, dst, n); }};
                 PS2Runtime::setIoPaths(paths);
-                if (!mod.id.empty()) pes6::online::useMod(mod.id, pes6::mods::readFile(mod.changes));
+                if (!mod.id.empty()) pes6::online::useMod(mod.id, std::move(changes));
+#if defined(__ANDROID__)
+                else if (!match) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "PES6", ("El mod \"" + mod.name + "\" todavía no está puesto. Guarda las opciones en el juego y vuelve a abrir la app.").c_str(), nullptr);
+#endif
                 std::cout << "[mods] " << mod.name << ": tarjeta " << mod.card << std::endl;
             }
         }

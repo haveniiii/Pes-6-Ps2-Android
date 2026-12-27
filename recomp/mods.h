@@ -1,6 +1,7 @@
 // Carpeta "mods": un .zip con cambios propios para la partida de opciones, que es donde el juego guarda jugadores, plantillas,
 // formaciones, clubes y camisetas. Se aplican sobre una copia en una tarjeta de memoria propia del mod: el disco y la tarjeta
-// normal no se tocan, y al quitar el .zip el juego vuelve a la de siempre. El online no lee tarjetas, así que ahí no participa.
+// normal no se tocan, y al quitar el .zip el juego vuelve a la de siempre. El partido online no lee
+// tarjetas: escribe los mismos cambios en la memoria (patchMemory).
 //   mod.txt      nombre=..., formato=1
 //   partida.bin  "PES6MOD1" y registros {u32 posición, u32 largo, bytes} sobre la partida ya descifrada
 //   base/        opcional: partida de opciones en blanco y sus íconos, por si no hay ninguna guardada
@@ -18,6 +19,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #include <zlib.h>
 
 namespace pes6::mods {
@@ -241,7 +245,7 @@ inline void patchProgram(uint8_t *ram, const Bytes &changes) {
 // Dónde deja el juego cada parte de la partida de opciones (tools/pes6_ram_map.py). El partido online no lee tarjetas: los mismos cambios
 // se escriben aquí. shortcut: direcciones fijas de SLES-54203, el único disco que acepta la app.
 struct Place { uint32_t at, size, ram; };
-inline const std::vector<Place> kPlaces = {};  // PENDIENTE: medir con el juego; vacía, un partido con mod se cierra con aviso
+inline const std::vector<Place> kPlaces = {{9544, 1160964, 0x1836FEC}};  // la partida entera está desde 0x1834AA4, en el mismo orden
 
 // Comprueba todo antes de escribir: o entran todos los cambios o ninguno, y así los dos teléfonos quedan iguales.
 inline void patchMemory(uint8_t *ram, const Bytes &changes, const std::vector<Place> &places) {
@@ -262,6 +266,15 @@ inline void patchMemory(uint8_t *ram, const Bytes &changes, const std::vector<Pl
         }
 }
 
+// Un proceso a la vez en la carpeta del mod: dos que lo aplicaban juntos por primera vez se pisaban. Donde no hay flock, sigue sin esperar.
+struct Turn {
+    int fd;
+    explicit Turn(const fs::path &p) : fd(::open(p.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644)) { if (fd >= 0) ::flock(fd, LOCK_EX); }
+    ~Turn() { if (fd >= 0) ::close(fd); }
+    Turn(const Turn &) = delete;
+    Turn &operator=(const Turn &) = delete;
+};
+
 // Deja lista la tarjeta del mod. Con más de un .zip usa el primero por nombre. Si algo falla, el juego abre sin mod y `error` dice por qué.
 inline Active prepare(const fs::path &disc, const fs::path &folder) {
     Active a;
@@ -281,6 +294,8 @@ inline Active prepare(const fs::path &disc, const fs::path &folder) {
         const fs::path home = disc / "mods" / a.name, card = home / "mc0", mine = card / kSave / kSave, normal = disc / "mc0" / kSave / kSave,
                        mark = home / "aplicado.txt", images = home / "imagenes.bin", program = home / "programa.bin", data = home / "partida.bin";
         const std::string id = std::to_string(crc32(0, raw.data(), uInt(raw.size()))) + "-" + std::to_string(raw.size());
+        fs::create_directories(home);
+        const Turn turn(home / "turno");
         std::string have;
         std::getline(std::ifstream(mark), have);
         if (have != id || !fs::exists(mine)) {  // solo entonces se descomprime: con caras y camisetas son decenas de MB

@@ -239,7 +239,7 @@ bool start(const lobby::Match &m, const lobby::Link &link, const std::string &na
     const bool ok = launch({"PS2X_NET=" + std::to_string(m.side) + ":" + std::to_string(link.localPort) + ":" + m.peer, "PS2X_NET_ALT=" + m.local,
                             "PS2X_NET_RELAY=" + link.server, "PS2X_NET_KEEP=" + link.hello, "PS2X_NET_SESSION=" + std::to_string(m.session),
                             "PS2X_NET_DELAY=" + std::to_string(m.delay), "PS2X_CYCLE_TIMED=1", "PS2X_IOP_THREAD=0", "PES6_SKIP=0", "PES6_MOVIES=0",
-                            "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name,
+                            "PES6_ONLINE_MATCH=1", "PES6_ONLINE_RIVAL=" + m.name, "PES6_ONLINE_MOD=" + g_modId,
                             "PES6_ONLINE_CARD=" + hex(card)});
     if (!ok) g_ps2xPaused = false;
     return ok;
@@ -251,6 +251,7 @@ std::string outcome(const std::string &rival) {
     if (how == "fin") return "";
     if (how == "perdido") return tr("Se perdió la conexión con ", "Connection lost with ") + rival + ".";
     if (how == "mod") return tr("Los dos deben tener el mismo mod, o ninguno.", "Both players need the same mod, or none.");
+    if (how == "carga") return tr("No se pudo cargar el mod. Cierra la app y vuelve a abrirla.", "The mod could not be loaded. Close the app and open it again.");
     if (how == "separado") return tr("El partido se cortó: los dos equipos dejaron de coincidir.", "The match was cut: the two devices no longer matched.");
     return tr("El partido se cerró antes de terminar.", "The match closed before it ended.");
 }
@@ -274,6 +275,8 @@ bool applyCards(uint8_t *rdram) {
     ps2x::net::Card cards[2];
     if (g_cardsApplied || !g_isMatch || !ps2x::net::cards(cards)) return false;
     g_cardsApplied = true;
+    // El partido lleva el mod con que se armó la sala. Si aquí no cargó, no se juega sin él, ni aunque al rival le pase lo mismo.
+    if (const char *agreed = std::getenv("PES6_ONLINE_MOD"); agreed && g_modId != agreed) finish("carga");
     // Las salas ya separan por mod; esto cubre un .zip que cambió o no cargó al abrir el partido.
     if (PadCard::mod(cards[0].data()) != PadCard::mod(cards[1].data())) finish("mod");
     if (!g_modChanges.empty()) {
