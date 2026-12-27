@@ -23,7 +23,7 @@
         <!-- Pide el ISO la primera vez; las pruebas por adb abren Pes6Activity directo. -->
         <activity android:name="org.ps2recomp.pes6.IsoActivity"
             android:label="PES6"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true">
             <intent-filter>
@@ -33,7 +33,7 @@
         </activity>
         <activity android:name="org.ps2recomp.pes6.Pes6Activity"
             android:label="PES6"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
@@ -44,7 +44,7 @@
         <activity android:name="org.ps2recomp.pes6.MatchActivity"
             android:label="PES6"
             android:process=":partido"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:excludeFromRecents="true"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"

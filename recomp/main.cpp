@@ -274,8 +274,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     for (int i = 1; i < argc; ++i)
         if (const char *eq = std::strchr(argv[i], '=')) setenv(std::string(argv[i], static_cast<size_t>(eq - argv[i])).c_str(), eq + 1, 1);
     if (match) unsetenv("PS2X_LOAD");
-    // La ventana es RESIZABLE: sin este hint SDLActivity pide FULL_USER y pisa el landscape del manifiesto.
-    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     setenv("PS2X_PAD_SCRIPT", pad.c_str(), 0);
     setenv("PS2X_PERF_LOG", "1", 0);  // una línea [perf] cada 5 s en pes6.log
     setenv("PS2X_GS_RENDERER", "vk", 0);

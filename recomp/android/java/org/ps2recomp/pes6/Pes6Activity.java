@@ -93,6 +93,12 @@ public class Pes6Activity extends SDLActivity {
         }
     }
 
+    /** SDL pide su propia orientación al crear la ventana, y con el giro bloqueado en el teléfono deja una sola. Vale la del manifiesto. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
