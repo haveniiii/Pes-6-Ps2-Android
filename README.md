@@ -5,7 +5,7 @@
 <h1 align="center">Pes 6 Ps2-Android</h1>
 
 <p align="center">
-  <b>Pro Evolution Soccer 6 (PS2), running natively on Android — no emulator.</b>
+  <b>Pro Evolution Soccer 6 (PS2), running natively on Android — no emulator.<br>2026 squads built in.</b>
 </p>
 
 <p align="center">
@@ -22,16 +22,19 @@
 ## Features
 
 - **The PS2 game:** the console version, with real saves.
+- **PES 2026:** updated squads, faces and kits built in. One switch in the start menu goes back to the original game.
 - **Sharp picture:** renders at twice the PS2 resolution by default, with x1 and x4 in the settings.
 - **Made for a phone:** touch controls you can move and resize, widescreen, HD text and a clean match HUD.
 - **Online:** public rooms or a private code, with matches played directly between phones when the network allows it.
+  You only see players with the same choice of squads, so both phones load the same match.
 - **Spanish and English** app menus, chosen from the phone's language.
 - **Feedback from the app:** comments are kept without internet and sent later.
 
 ## Status
 
 This is a test version. Full matches run, locally and online. On a Redmi Note 13 4G, a full local match at x2 averaged
-59.5 fps, with drops in the heaviest moments. Other phones, longer online sessions and Master League still need testing.
+59.5 fps, with drops in the heaviest moments. Other phones, longer online sessions and Master League still need testing. The 2026 squads are
+still in progress: some kits and players are not finished.
 
 ## How it works
 
@@ -44,7 +47,7 @@ This is a test version. Full matches run, locally and online. On a Redmi Note 13
 
 1. Download the APK from [**Releases**](../../releases/latest) and install it.
 2. Put your PES6 ISO (PS2, Europe, `SLES-54203`) on the phone.
-3. Open **PES6**, choose the file and wait until it is ready.
+3. Open **Pes2026**, tap **Jugar** (**Play**), choose the file and wait until it is ready.
 
 You need a 64-bit ARM phone with Android 10 or newer, Vulkan and room for a copy of the disc. New versions install over
 the old one and keep your saves.
@@ -53,7 +56,7 @@ the old one and keep your saves.
 
 You need your own copy of the game. The runtime goes in `third_party/PS2Recomp` and elfio in `third_party/elfio`; neither
 is part of this repository. `recomp/build.sh <ISO>` prepares the disc and builds the desktop version.
-`tools/android_apk.sh` packages the Android one. Generated code never goes into git.
+`tools/android_apk.sh` packages the Android one; with `--mod` it adds the 2026 squads, a file that is not in this repository. Generated code never goes into git.
 
 Notes on each part are in `docs/`, in Spanish.
 
@@ -66,8 +69,8 @@ Notes on each part are in `docs/`, in Spanish.
 
 ## Legal
 
-This repository contains no PES6 executables, data, audio or textures, and the APK does not include the ISO. Everyone
-needs their own copy of the game. Pro Evolution Soccer is a trademark of Konami. This project is not affiliated with
+This repository contains no PES6 executables, data, audio or textures. The APK does not include the ISO: everyone needs
+their own copy of the game. It does include the 2026 squads; names, photos, crests and kits in them belong to their owners. Pro Evolution Soccer is a trademark of Konami. This project is not affiliated with
 Konami or Sony.
 
 Licensed under the **GNU GPL-3.0** (`LICENSE`), like PS2Recomp and pes6-recomp. The HD text font has its own license in
