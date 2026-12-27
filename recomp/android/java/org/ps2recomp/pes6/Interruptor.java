@@ -4,26 +4,25 @@ import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 
-/** Interruptor con dos teclas de metal, como las opciones de PES6: X a la izquierda (apagado, rojo) y palomita a la derecha (encendido, dorado). */
+/** Interruptor de dos casillas, X (apagado) y palomita (encendido). La elegida lleva el cursor amarillo del juego. */
 final class Interruptor extends View {
 
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path mark = new Path();
-    private final GradientDrawable off, on, idle;
-    private final int gap;
+    private final Drawable chosen, idle;
+    private final int gap, stroke;
 
     Interruptor(Activity a, boolean on) {
         super(a);
-        off = Estilo.barra(a, 0xFFD9594C, 0xFF8E1F18);
-        this.on = Estilo.barra(a, 0xFFF3D860, 0xFFC79A14);
-        idle = Estilo.barra(a, 0xFFE9EAE8, 0xFFA9ADAE);
-        gap = Estilo.dp(a, 4);
+        chosen = Estilo.tecla(a, true);
+        idle = Estilo.tecla(a, false);
+        gap = Estilo.dp(a, 8);
+        stroke = Estilo.dp(a, 4);
         pen.setStyle(Paint.Style.STROKE);
-        pen.setStrokeCap(Paint.Cap.SQUARE);
-        pen.setStrokeWidth(Estilo.dp(a, 4));
+        pen.setStrokeJoin(Paint.Join.MITER);
         setSelected(on);
     }
 
@@ -36,24 +35,29 @@ final class Interruptor extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        int w = (getWidth() - gap) / 2, h = getHeight();
-        float r = h * .17f, y = h / 2f, x = w / 2f;
-        key(c, 0, w, isSelected() ? idle : off);
+        int w = (getWidth() - gap) / 2;
+        float r = getHeight() * .19f, y = getHeight() / 2f, x = w / 2f;
         mark.rewind();
         mark.moveTo(x - r, y - r); mark.lineTo(x + r, y + r);
         mark.moveTo(x + r, y - r); mark.lineTo(x - r, y + r);
-        pen.setColor(isSelected() ? 0x552A2320 : Estilo.WHITE);
-        c.drawPath(mark, pen);
-        key(c, w + gap, w, isSelected() ? on : idle);
+        key(c, 0, w, !isSelected(), 0xFFC03428);
         x += w + gap;
         mark.rewind();
         mark.moveTo(x - r * 1.3f, y); mark.lineTo(x - r * .3f, y + r); mark.lineTo(x + r * 1.4f, y - r);
-        pen.setColor(isSelected() ? Estilo.INK : 0x552A2320);
-        c.drawPath(mark, pen);
+        key(c, w + gap, w, isSelected(), 0xFF2F8A3A);
     }
 
-    private void key(Canvas c, int x, int w, GradientDrawable d) {
+    private void key(Canvas c, int x, int w, boolean on, int color) {
+        Drawable d = on ? chosen : idle;
         d.setBounds(x, 0, x + w, getHeight());
         d.draw(c);
+        if (on) {
+            pen.setStrokeWidth(stroke * 2);
+            pen.setColor(0xFF000000);
+            c.drawPath(mark, pen);
+        }
+        pen.setStrokeWidth(stroke);
+        pen.setColor(on ? color : 0xFF7C8282);
+        c.drawPath(mark, pen);
     }
 }

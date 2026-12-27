@@ -37,26 +37,36 @@ final class Aviso {
 
     private void inicio() {
         IsoActivity.atras(a, null);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 PARA ANDROID", "PES6 FOR ANDROID"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "PERSONAL" : Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), Acceso.clave(a) == null ? ""
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "Personal" : Idioma.t("Versión de prueba", "Test version"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión de prueba sigue activa.", "On start, it checks whether this test version is still active."));
-        box.addView(Estilo.bloque(a, Idioma.t("ESTADO", "STATUS"), Idioma.t("Jugable.", "Playable.")));
-        box.addView(Estilo.bloque(a, Idioma.t("OBJETIVO", "GOAL"), Idioma.t("Testear rendimiento del juego y de red.", "Test game and network performance.")));
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout info = new LinearLayout(a), menu = new LinearLayout(a);
+        info.setOrientation(LinearLayout.VERTICAL);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        info.addView(Estilo.bloque(a, Idioma.t("Estado", "Status"), Idioma.t("Jugable.", "Playable.")));
+        info.addView(Estilo.bloque(a, Idioma.t("Objetivo", "Goal"), Idioma.t("Testear rendimiento del juego y de red.", "Test game and network performance.")));
         View mod = Ajustes.interruptor(a);
-        if (mod != null) box.addView(mod);
-        LinearLayout row = new LinearLayout(a);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(Estilo.boton(a, Idioma.t("JUGAR", "PLAY"), true, v -> play.run()));
-        row.addView(Estilo.boton(a, Idioma.t("AJUSTES", "SETTINGS"), false, v -> Ajustes.mostrar(a, this::inicio)));
-        row.addView(Estilo.boton(a, Idioma.t("ENVIAR COMENTARIO", "SEND FEEDBACK"), false, v -> comentario()));
-        row.addView(Estilo.boton(a, Idioma.t("CRÉDITOS", "CREDITS"), false, v -> Ajustes.creditos(a, this::inicio)));
-        box.addView(row);
+        if (mod != null) info.addView(mod);
+        opcion(menu, Idioma.t("Jugar", "Play"), true, play);
+        opcion(menu, Idioma.t("Ajustes", "Settings"), false, () -> Ajustes.mostrar(a, this::inicio));
+        opcion(menu, Idioma.t("Enviar comentario", "Send feedback"), false, this::comentario);
+        opcion(menu, Idioma.t("Créditos", "Credits"), false, () -> Ajustes.creditos(a, this::inicio));
+        box.addView(info, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+        p.leftMargin = Estilo.dp(a, 24);
+        box.addView(menu, p);
+    }
+
+    private void opcion(LinearLayout menu, String name, boolean main, Runnable go) {
+        menu.addView(Estilo.boton(a, name, main, v -> go.run()), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(a, 52)));
     }
 
     private void comentario() {
         IsoActivity.atras(a, this::inicio);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("ENVIAR COMENTARIO", "SEND FEEDBACK"), "", Idioma.t(
+        LinearLayout box = Estilo.pagina(a, Idioma.t("Enviar comentario", "Send feedback"), "", Idioma.t(
                 "Se envía con el modelo del teléfono y se borra a los 30 días.", "It is sent with the phone model and deleted after 30 days."));
-        box.addView(Estilo.bloque(a, Idioma.t("SIN DATOS PERSONALES", "NO PERSONAL DATA"), Idioma.t(
+        box.addView(Estilo.bloque(a, Idioma.t("Sin datos personales", "No personal data"), Idioma.t(
                 "No escribas nombres, teléfonos, correos ni claves.", "Do not include names, phone numbers, emails or passwords.")));
         EditText edit = new EditText(a);
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -82,8 +92,8 @@ final class Aviso {
             @Override public void afterTextChanged(Editable s) { draft = s.toString(); count.setText(s.length() + " / " + MAX); }
         });
         LinearLayout row = new LinearLayout(a);
-                row.addView(Estilo.boton(a, Idioma.t("ENVIAR", "SEND"), true, v -> enviar()));
-        row.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), false, v -> inicio()));
+                row.addView(Estilo.boton(a, Idioma.t("Enviar", "Send"), true, v -> enviar()));
+        row.addView(Estilo.boton(a, Idioma.t("Volver", "Back"), false, v -> inicio()));
         box.addView(row);
     }
 

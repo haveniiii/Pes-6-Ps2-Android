@@ -16,3 +16,9 @@ apunta a una carpeta que no existe: el juego original y su partida normal no cam
 
 El interruptor decide con quién se juega: encendido, solo se ven quienes tienen el mismo `.zip`; apagado, quienes no tienen mod (incluidas las
 versiones anteriores de la app). Detalle en [mods.md](mods.md). La resolución no separa: los 5 partidos del 26-12 fueron Mac a x1 contra Redmi a x2.
+
+## Aspecto
+
+Imita los menús de PES6 en PS2, a partir de capturas del juego corriendo: título blanco con borde negro, paneles grises de marco azul, opciones en
+píldora con la elegida en amarillo, fondo del modo edición y franja de ayuda. `Pantalla.java` dibuja todo en 448 líneas y lo agranda suavizado.
+Las piezas están en `Estilo.java` y el fondo en `Fondo.java`; no hay imágenes ni letras del juego.

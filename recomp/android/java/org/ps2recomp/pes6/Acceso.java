@@ -78,7 +78,7 @@ final class Acceso {
 
     private static void pantalla(Activity a, String message, Runnable retry) {
         LinearLayout box = Estilo.pagina(a, "PES6", "", "");
-        box.addView(Estilo.bloque(a, Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), message));
-        if (retry != null) box.addView(Estilo.boton(a, Idioma.t("VOLVER A COMPROBAR", "CHECK AGAIN"), true, v -> retry.run()));
+        box.addView(Estilo.bloque(a, Idioma.t("Versión de prueba", "Test version"), message));
+        if (retry != null) box.addView(Estilo.boton(a, Idioma.t("Volver a comprobar", "Check again"), true, v -> retry.run()));
     }
 }

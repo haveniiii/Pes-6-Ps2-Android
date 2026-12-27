@@ -63,9 +63,9 @@ public class IsoActivity extends Activity {
         String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
         if (isos != null && isos.length > 0) { jugar(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout box = Estilo.pagina(this, Idioma.t("PRIMER INICIO", "FIRST START"), "",
+        LinearLayout box = Estilo.pagina(this, Idioma.t("Primer inicio", "First start"), "",
                 Idioma.t("Se hace una sola vez. Después, la app abre directo.", "You only do this once. After that, the app opens straight away."));
-        LinearLayout panel = Estilo.bloque(this, Idioma.t("FALTA TU COPIA DEL JUEGO", "YOUR COPY OF THE GAME IS NEEDED"), Idioma.t(
+        LinearLayout panel = Estilo.bloque(this, Idioma.t("Falta tu copia del juego", "Your copy of the game is needed"), Idioma.t(
                 "Elige el archivo de tu PES6 de PS2 que está en este teléfono. Termina en .iso\nSolo sirve el disco " + Disco.CODIGO + ", sin modificar.",
                 "Choose the file of your PS2 PES6 on this phone. It ends in .iso\nOnly the unmodified " + Disco.CODIGO + " disc works."));
         text = (TextView) panel.getChildAt(1);
@@ -74,13 +74,13 @@ public class IsoActivity extends Activity {
         bar.setProgressTintList(ColorStateList.valueOf(Estilo.GOLD));
         bar.setVisibility(View.GONE);
         box.addView(bar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(this, 16)));
-        button = Estilo.boton(this, Idioma.t("ELEGIR MI COPIA", "CHOOSE MY COPY"), true, v -> elegir());
+        button = Estilo.boton(this, Idioma.t("Elegir mi copia", "Choose my copy"), true, v -> elegir());
         box.addView(button);
         if (Dentro.hay(getPackageCodePath(), Dentro.ISO)) preparar();
     }
 
     private void preparar() {
-        ((TextView) button).setText(Idioma.t("REINTENTAR", "TRY AGAIN"));
+        ((TextView) button).setText(Idioma.t("Reintentar", "Try again"));
         button.setOnClickListener(v -> preparar());
         button.setVisibility(View.GONE);
         text.setText(Idioma.t("Preparando el juego...", "Setting up the game..."));
@@ -229,8 +229,8 @@ public class IsoActivity extends Activity {
                 again.addView(Estilo.bloque(this, "PES6 2026", Idioma.t("No se pudo preparar. Revisa que quede espacio en el teléfono.",
                         "It could not be set up. Check that the phone has free space.")));
                 LinearLayout row = new LinearLayout(this);
-                row.addView(Estilo.boton(this, Idioma.t("REINTENTAR", "TRY AGAIN"), true, v -> mod()));
-                row.addView(Estilo.boton(this, Idioma.t("JUGAR EL ORIGINAL", "PLAY THE ORIGINAL"), false, v -> { Ajustes.sinMod(this); play(); }));
+                row.addView(Estilo.boton(this, Idioma.t("Reintentar", "Try again"), true, v -> mod()));
+                row.addView(Estilo.boton(this, Idioma.t("Jugar el original", "Play the original"), false, v -> { Ajustes.sinMod(this); play(); }));
                 again.addView(row);
             });
         }).start();

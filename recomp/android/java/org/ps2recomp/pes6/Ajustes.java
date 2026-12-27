@@ -93,17 +93,17 @@ final class Ajustes {
     /** Con el juego ya abierto, los ajustes nuevos piden cerrarlo: el nativo los lee una sola vez. */
     static void revisar(Activity a, Runnable then) {
         if (enUso == null || enUso.equals(firma(a))) { then.run(); return; }
-        LinearLayout box = Estilo.pagina(a, Idioma.t("AJUSTES", "SETTINGS"), "", "");
-        box.addView(Estilo.bloque(a, Idioma.t("EL JUEGO YA ESTÁ ABIERTO", "THE GAME IS ALREADY OPEN"), Idioma.t(
+        LinearLayout box = Estilo.pagina(a, Idioma.t("Ajustes", "Settings"), "", "");
+        box.addView(Estilo.bloque(a, Idioma.t("El juego ya está abierto", "The game is already open"), Idioma.t(
                 "Para usar los ajustes nuevos hay que cerrarlo y volver a abrir la app. Se pierde lo que no hayas guardado.",
                 "To use the new settings, it has to be closed and the app opened again. Anything you have not saved is lost.")));
         LinearLayout row = new LinearLayout(a);
-        row.addView(Estilo.boton(a, Idioma.t("SEGUIR COMO ESTABA", "KEEP PLAYING AS BEFORE"), true, v -> {
+        row.addView(Estilo.boton(a, Idioma.t("Seguir como estaba", "Keep playing as before"), true, v -> {
             String[] was = enUso.split(" ");
             guardar(a, Boolean.parseBoolean(was[0]), Integer.parseInt(was[1]));
             then.run();
         }));
-        row.addView(Estilo.boton(a, Idioma.t("CERRAR EL JUEGO", "CLOSE THE GAME"), false, v -> {
+        row.addView(Estilo.boton(a, Idioma.t("Cerrar el juego", "Close the game"), false, v -> {
             for (ActivityManager.AppTask t : ((ActivityManager) a.getSystemService(Context.ACTIVITY_SERVICE)).getAppTasks()) t.finishAndRemoveTask();
             // Primero las pantallas: si el proceso muere antes, Android las vuelve a abrir.
             new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 700);
@@ -116,15 +116,15 @@ final class Ajustes {
     /** El interruptor del mod, para la primera pantalla; null si la APK no lo trae. */
     static View interruptor(Activity a) {
         if (!traeMod(a)) return null;
-        LinearLayout row = Estilo.fila(a, "PES 2026", 150);
-        TextView t = Estilo.texto(a, "", 16, Estilo.INK, false);
-        t.setPadding(Estilo.dp(a, 14), 0, Estilo.dp(a, 8), 0);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout row = Estilo.panel(a, "PES 2026");
         Interruptor s = new Interruptor(a, mod(a));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 116), Estilo.dp(a, 44));
-        p.setMargins(0, Estilo.dp(a, 4), Estilo.dp(a, 6), Estilo.dp(a, 4));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 200), Estilo.dp(a, 48));
+        p.gravity = Gravity.CENTER_HORIZONTAL;
         row.addView(s, p);
+        TextView t = Estilo.texto(a, "", 12.5f, Estilo.INK, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Estilo.dp(a, 6), 0, Estilo.dp(a, 6), Estilo.dp(a, 4));
+        row.addView(t);
         Runnable tell = () -> t.setText(s.isSelected() ? Idioma.t("Online: juegas con quienes también lo usan", "Online: you play others who use it too")
                 : Idioma.t("Online: juegas con quienes no lo usan", "Online: you play others without it"));
         tell.run();
@@ -144,39 +144,38 @@ final class Ajustes {
 
     static void mostrar(Activity a, Runnable back) {
         IsoActivity.atras(a, back);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("AJUSTES", "SETTINGS"), "", ayudaEscala(escala(a)));
+        LinearLayout box = Estilo.pagina(a, Idioma.t("Ajustes", "Settings"), "", ayudaEscala(escala(a)));
         String[] names = new String[ESCALAS.length];
         int chosen = 0;
         for (int i = 0; i < names.length; i++) {
             names[i] = "x" + ESCALAS[i];
             if (ESCALAS[i] == escala(a)) chosen = i;
         }
-        box.addView(Estilo.opciones(a, Idioma.t("RESOLUCIÓN", "RESOLUTION"), names, chosen, i -> {
+        box.addView(Estilo.opciones(a, Idioma.t("Resolución", "Resolution"), names, chosen, i -> {
             guardar(a, mod(a), ESCALAS[i]);
             Estilo.ayuda(a, ayudaEscala(ESCALAS[i]));
         }));
-        LinearLayout voices = Estilo.fila(a, Idioma.t("RELATOS", "COMMENTARY"), 150);
+        LinearLayout voices = Estilo.fila(a, Idioma.t("Relatos", "Commentary"), 150);
         TextView soon = Estilo.texto(a, Idioma.t("Próximamente.", "Coming soon."), 16, 0xFF6E6A66, false);
         soon.setPadding(Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14));
         voices.addView(soon);
         box.addView(voices);
-        box.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()));
+        box.addView(Estilo.boton(a, Idioma.t("Volver", "Back"), true, v -> back.run()));
     }
 
     static void creditos(Activity a, Runnable back) {
         IsoActivity.atras(a, back);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("CRÉDITOS", "CREDITS"), "",
+        LinearLayout box = Estilo.pagina(a, Idioma.t("Créditos", "Credits"), "",
                 Idioma.t("Gracias a quienes hicieron posible este proyecto.", "Thanks to everyone who made this project possible."));
-        credito(a, box, Idioma.t("RECOMPILACIÓN DE PS2", "PS2 RECOMPILATION"), Idioma.t("PS2Recomp, de ran-j y colaboradores.", "PS2Recomp, by ran-j and contributors."));
-        credito(a, box, "PES6 RECOMP", Idioma.t("pes6-recomp, de kilnan.", "pes6-recomp, by kilnan."));
-        credito(a, box, Idioma.t("TEXTOS HD", "HD TEXT"), Idioma.HD_TEXT);
-        TextView author = Estilo.texto(a, Idioma.t("Port creado por Haveni", "Port created by Haveni"), 20, Estilo.GOLD, true);
-        author.setPadding(Estilo.dp(a, 30), Estilo.dp(a, 10), Estilo.dp(a, 30), Estilo.dp(a, 10));
-        author.setBackground(Estilo.placa(a));
-        FrameLayout foot = new FrameLayout(a);  // la firma al centro y VOLVER a la izquierda, en la misma línea
-        foot.setPadding(0, Estilo.dp(a, 8), 0, 0);
-        foot.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()),
-                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
+        credito(a, box, Idioma.t("Recompilación de PS2", "PS2 recompilation"), Idioma.t("PS2Recomp, de ran-j y colaboradores.", "PS2Recomp, by ran-j and contributors."));
+        credito(a, box, "PES6 recomp", Idioma.t("pes6-recomp, de kilnan.", "pes6-recomp, by kilnan."));
+        credito(a, box, Idioma.t("Textos HD", "HD text"), Idioma.HD_TEXT);
+        TextView author = Estilo.contorno(a, Idioma.t("Port creado por Haveni", "Port created by Haveni"), 18, Estilo.WHITE);
+        FrameLayout foot = new FrameLayout(a);  // la firma al centro y Volver a la izquierda, en la misma línea
+        foot.setBackground(Estilo.pestana(a, Estilo.dp(a, 250)));
+        foot.addView(Estilo.boton(a, Idioma.t("Volver", "Back"), true, v -> back.run()),
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.TOP));
+        foot.setPadding(0, 0, 0, Estilo.dp(a, 6));
         foot.addView(author, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         box.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
