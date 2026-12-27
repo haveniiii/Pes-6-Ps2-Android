@@ -349,7 +349,7 @@ void coverStrip(uint8_t *ram, const Strip &s) {  // el fondo cubre la pantalla e
     eachVertex(ram, s, [&](uint32_t a, float, float y) { setY(ram, a, 256.0f + (y - focus) / g_k); });
 }
 
-constexpr uint32_t kInk = 0x0F1C14u, kInkSoft = 0x24382Bu, kGold = 0x46B4F2u, kGoldDark = 0x1C6CA8u;  // 0xBBGGRR
+constexpr uint32_t kInk = 0x0F1C14u, kInkSoft = 0x24382Bu, kGold = 0x46B4F2u;  // 0xBBGGRR
 
 // Encabezado y pie de los menús: del gris original a la tinta y el filo dorado de la HUD. Son tiras de color liso.
 void restyleBar(uint8_t *ram, const Strip &s) {
@@ -563,27 +563,21 @@ void placeHud(uint8_t *ram, const Object &o, uint32_t to, bool frames) {
         }
     }
     if (!frames) return;
-    const auto line = [](float x0, float x1, float y, float a) { plate(x0, x1, y, y + 2.0f, 0.0f, 0.0f, tint(kGold, a), tint(kGoldDark, a)); };
     if (score > 0.0f) {
         const float mid = kHudEdge + 126.0f, end = kHudEdge + 232.0f;
         plate(kHudEdge, mid, kPlateTop, kPlateBottom, 5.0f, 5.0f, tint(kInk, 0.88f * score), tint(kInk, 0.88f * score));
         plate(mid, end, kPlateTop, kPlateBottom, 5.0f, 5.0f, tint(kInkSoft, 0.80f * score), tint(kInkSoft, 0.62f * score));
-        plate(kHudEdge - 4.0f, kHudEdge, kPlateTop, kPlateBottom, 5.0f, 5.0f, tint(kGold, score), tint(kGold, score));
-        line(kHudEdge, mid, kPlateBottom, score);
     }
     if (radar > 0.0f) {
         const float x0 = width * 0.5f - 65.5f, x1 = width * 0.5f + 64.0f;
         plate(x0, x1, 367.0f, 466.0f, 0.0f, 0.0f, tint(kInk, 0.42f * radar), tint(kInk, 0.42f * radar));
-        line(x0, x1, 466.0f, radar);
     }
     if (panel[0] > 0.0f) {
         plate(kHudEdge, kHudEdge + kPanelWidth, kPanelTop, kPanelBottom, 0.0f, 0.0f, tint(kInk, 0.88f), tint(kInk, 0.45f));
-        line(kHudEdge, kHudEdge + kPanelWidth, kPanelBottom, 1.0f);
     }
     if (panel[1] > 0.0f) {
         const float x1 = width - kHudEdge, x0 = x1 - kPanelWidth;
         plate(x0, x1, kPanelTop, kPanelBottom, 0.0f, 0.0f, tint(kInk, 0.45f), tint(kInk, 0.88f));
-        plate(x0, x1, kPanelBottom, kPanelBottom + 2.0f, 0.0f, 0.0f, tint(kGoldDark, 1.0f), tint(kGold, 1.0f));
     }
 }
 
