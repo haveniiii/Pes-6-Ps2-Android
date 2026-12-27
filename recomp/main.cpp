@@ -1,6 +1,7 @@
 // Ejecutable de PES6 recompilado. Basado en ps2xRuntime/src/main.cpp (PS2Recomp v0.4).
 // Uso: pes6 <ruta a SLES_542.03> [ruta al ISO]
 //   Los archivos del disco se sirven desde la carpeta del ELF; con ISO, también las lecturas por sector.
+#include "mods.h"
 #include "overrides/pes6_lang.h"
 #include "overrides/pes6_online.h"
 #include "ps2_runtime.h"
@@ -152,6 +153,30 @@ int main(int argc, char *argv[]) {
             PS2Runtime::setIoPaths(paths);
             std::cout << "[pes6] cdImage = " << paths.cdImage << std::endl;
         }
+        if (!std::getenv("PES6_ONLINE_MATCH")) {  // el partido online no usa tarjeta: ahí todos juegan con los datos del disco
+            const char *folder = std::getenv("PES6_MODS");
+            pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
+            std::shared_ptr<const pes6::mods::Images> images;
+            if (mod.error.empty()) try {
+                if (!mod.images.empty()) images = std::make_shared<pes6::mods::Images>(elf.parent_path() / "0_TEXT.AFS", mod.images);
+                if (!mod.program.empty()) pes6::mods::patchProgram(runtime.memory().getRDRAM(), pes6::mods::readFile(mod.program));
+            } catch (const std::exception &e) {
+                mod.error = e.what();
+            }
+            if (!mod.error.empty()) {
+                std::cout << "[mods] " << mod.name << ": " << mod.error << "; se juega sin el mod" << std::endl;
+#if defined(__ANDROID__)
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ".").c_str(), nullptr);
+#endif
+            } else if (!mod.card.empty()) {
+                PS2Runtime::IoPaths paths = PS2Runtime::getIoPaths();
+                paths.mcRoot = mod.card;
+                if (images)  // el disco no se toca: cada lectura de 0_TEXT.AFS toma del mod lo que cambia
+                    paths.cdVirtual["0_text.afs"] = {images->size(), [images](uint64_t at, uint8_t *dst, size_t n) { return images->read(at, dst, n); }};
+                PS2Runtime::setIoPaths(paths);
+                std::cout << "[mods] " << mod.name << ": tarjeta " << mod.card << std::endl;
+            }
+        }
         runtime.run();
         std::cout.flush();
         std::cerr.flush();
@@ -224,6 +249,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
     std::filesystem::create_directories(disc / "mc0", ec);
     std::filesystem::create_directories(disc / "mc1", ec);
+    std::filesystem::create_directories(dir / "mods", ec);  // aquí se deja el .zip del mod
+    setenv("PES6_MODS", (dir / "mods").c_str(), 0);
     chdir(disc.c_str());
     // Mando por archivo (máscara hex, ver ps2_pad.cpp): permite manejar el juego por adb sin mando conectado.
     const std::string pad = (dir / "pad.txt").string();
