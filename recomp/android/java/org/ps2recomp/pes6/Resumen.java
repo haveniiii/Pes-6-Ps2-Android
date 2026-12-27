@@ -28,7 +28,7 @@ final class Resumen {
     private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})");
     private static final Pattern FIN = Pattern.compile("\\[online\\] fin del partido: (fin|perdido|separado)$");
     private static final Pattern EQUIPO = Pattern.compile(
-            "(\\d{1,9}) (-?\\d{1,3}\\.\\d) (\\d{1,3}) ([01]) (\\d) (wifi|movil|otra|sin)");
+            "(\\d{1,9}) (-|-?\\d{1,3}\\.\\d) (\\d{1,3}) ([01]) (\\d) (wifi|movil|otra|sin)");
 
     private static final class Partido {
         final List<String> fps = new ArrayList<>(), peor = new ArrayList<>(), logica = new ArrayList<>();
@@ -123,7 +123,7 @@ final class Resumen {
             Matcher m = EQUIPO.matcher(s);
             if (!m.matches()) continue;
             last = m.group(1);
-            all.add("{\"s\":" + numero(last) + ",\"temp\":" + Double.parseDouble(m.group(2)) + ",\"bateria\":" + numero(m.group(3))
+            all.add("{\"s\":" + numero(last) + (m.group(2).equals("-") ? "" : ",\"temp\":" + Double.parseDouble(m.group(2))) + ",\"bateria\":" + numero(m.group(3))
                     + ",\"cargando\":" + m.group(4).equals("1") + ",\"termico\":" + m.group(5) + ",\"red\":\"" + m.group(6) + "\"}");
         }
         if (last != null) out.append(",\"dur_s\":").append(numero(last));
@@ -213,7 +213,13 @@ final class Resumen {
         }
     }
 
-    static String muestra(long s, float temp, int battery, boolean charging, int thermal, String net) {
-        return String.format(Locale.ROOT, "%d %.1f %d %d %d %s", s, temp, battery, charging ? 1 : 0, thermal, net);
+    /**
+     * told: el nivel que da el aviso de Android; level: el que da el medidor, fuera de 0-100 si no hay. En el Redmi el aviso llegó siempre con
+     * 85 % y 23,6 grados: si no calza con el medidor, su temperatura tampoco vale y no se anota.
+     */
+    static String muestra(long s, float temp, int told, int level, boolean charging, int thermal, String net) {
+        boolean known = level >= 0 && level <= 100;
+        String t = known && Math.abs(level - told) > 3 ? "-" : String.format(Locale.ROOT, "%.1f", temp);
+        return String.format(Locale.ROOT, "%d %s %d %d %d %s", s, t, known ? level : told, charging ? 1 : 0, thermal, net);
     }
 }

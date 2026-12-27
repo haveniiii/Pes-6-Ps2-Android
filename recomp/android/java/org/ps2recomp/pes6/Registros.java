@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.ApplicationExitInfo;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -63,6 +64,7 @@ final class Registros {
     private static volatile boolean inMatch;
     private static String base, session;
     private static Tick tick;
+    private static Intent battery;  // el último aviso; solo en el hilo de registros
 
     private Registros() {}
 
@@ -131,7 +133,7 @@ final class Registros {
         }
         String id = azar(8);
         try (FileWriter w = new FileWriter(new File(dir, name + ".tel"))) {
-            w.write("sesion " + id + " " + Process.myPid() + "\n");
+            w.write("sesion " + id + " " + Process.myPid() + " " + version(c) + "\n");
         } catch (IOException e) {
             Log.w(TAG, "abrir: " + e);
             return;
@@ -181,7 +183,7 @@ final class Registros {
                     escena(new File(dir, "pes6.log"));
                     if (was && !inMatch) {  // dos lecturas seguidas fuera del partido: terminó
                         ended = false;
-                        guardar(c, "pes6", session, -1);
+                        guardar(c, "pes6", session, -1, version(c));
                     }
                     if (!inMatch) {
                         if (!partidoAbierto(c)) cerrar(c, "partido");
@@ -207,12 +209,20 @@ final class Registros {
     // ---------------------------------------------------------------- mediciones
 
     private static void muestra(Context c, File tel) {
-        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b == null) return;
+        if (battery == null) {  // escucha los cambios: pedir solo el último aviso puede devolver uno viejo
+            Intent first = c.registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context x, Intent i) { battery = i; }
+            }, new IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, worker);
+            if (first == null) return;
+            battery = first;
+        }
+        Intent b = battery;
+        BatteryManager gauge = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
         int scale = Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
         PowerManager power = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         String line = Resumen.muestra((SystemClock.elapsedRealtime() - opened) / 1000, b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f,
-                b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale, b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale, gauge.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+                gauge.isCharging() || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
                 power.getCurrentThermalStatus(), red(c));
         try (FileWriter w = new FileWriter(tel, true)) { w.write(line + "\n"); } catch (IOException e) { Log.w(TAG, "muestra: " + e); }
     }
@@ -269,20 +279,20 @@ final class Registros {
             String s = r.readLine();
             head = s == null ? new String[0] : s.split(" ");
         } catch (IOException e) { return; }
-        if (head.length != 3 || !head[1].matches("[0-9a-f]{16}") || !head[2].matches("\\d{1,9}")) return;
+        if (head.length < 3 || !head[1].matches("[0-9a-f]{16}") || !head[2].matches("\\d{1,9}")) return;
         String key = "hecho_" + name.replace(".ant", "");
         if (head[1].equals(prefs(c).getString(key, ""))) return;
-        if (guardar(c, name, head[1], Integer.parseInt(head[2]))) prefs(c).edit().putString(key, head[1]).commit();
+        if (guardar(c, name, head[1], Integer.parseInt(head[2]), head.length > 3 ? head[3] : "anterior")) prefs(c).edit().putString(key, head[1]).commit();
     }
 
-    /** pid < 0: la sesión sigue abierta; el resumen completo la reemplaza después. */
-    private static boolean guardar(Context c, String name, String id, int pid) {
+    /** pid < 0: la sesión sigue abierta; el resumen completo la reemplaza después. apk: con la que se jugó ("anterior" si no quedó anotada). */
+    private static boolean guardar(Context c, String name, String id, int pid, String apk) {
         File dir = c.getExternalFilesDir(null), queue = cola(c);
         StringBuilder out = new StringBuilder("{\"v\":1");
         Resumen.campo(out, "telefono", telefono(c));
         Resumen.campo(out, "sesion", id);
         Resumen.campo(out, "tipo", name.startsWith("partido") ? "online" : "juego");
-        Resumen.campo(out, "apk", version(c));
+        Resumen.campo(out, "apk", Resumen.limpio(apk, 60));
         Resumen.campo(out, "marca", Resumen.limpio(Build.MANUFACTURER, 40));
         Resumen.campo(out, "modelo", Resumen.limpio(Build.MODEL, 40));
         out.append(",\"android\":").append(Build.VERSION.SDK_INT);

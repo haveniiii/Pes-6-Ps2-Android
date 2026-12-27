@@ -24,6 +24,12 @@ public class Main {
         StringBuilder frames = new StringBuilder();
         try (InputStream in = new FileInputStream(a[2])) { Resumen.pila(in, frames); } catch (IOException e) { frames.setLength(0); }
         if (a.length > 4) { System.out.print(Resumen.json(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[4])), "UTF-8"))); return; }
+        if (a[3].equals("muestra")) {
+            System.out.println(Resumen.muestra(4, 35.8f, 78, 78, true, 0, "wifi"));
+            System.out.println(Resumen.muestra(34, 23.6f, 85, 71, false, 3, "wifi"));
+            System.out.println(Resumen.muestra(64, 30f, 64, Integer.MIN_VALUE, false, 0, "sin"));
+            return;
+        }
         System.out.print(out.append(",\\"cierre\\":{\\"motivo\\":5").append(frames).append("}}"));
     }
 }
@@ -97,6 +103,15 @@ def test_resumen(run):
         "equipo": [{"s": 4, "temp": 31.5, "bateria": 80, "cargando": False, "termico": 0, "red": "wifi"},
                    {"s": 34, "temp": 39.0, "bateria": 79, "cargando": True, "termico": 2, "red": "movil"}],
         "cierre": {"motivo": 5, "pila": [{"pc": "abc123", "lib": "libmain.so"}, {"pc": "10"}]}}
+
+
+def test_bateria_que_no_calza(run):
+    """Un aviso de batería que contradice al medidor: vale el nivel del medidor y la temperatura no se anota."""
+    lines = run(model="muestra")
+    assert lines.split("\n")[:3] == ["4 35.8 78 1 0 wifi", "34 - 71 0 3 wifi", "64 30.0 64 0 0 sin"]
+    got = json.loads(run(tel=lines))
+    assert got["equipo"][1] == {"s": 34, "bateria": 71, "cargando": False, "termico": 3, "red": "wifi"} and got["equipo"][0]["temp"] == 35.8
+    assert registros.CAMPOS(got) == got
 
 
 def test_nada_privado(run):
