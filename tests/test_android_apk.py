@@ -25,7 +25,7 @@ def repo(tmp_path):
         f.write_text("x")
     bt = sdk / "build-tools/35.0.0"
     fake = {bt / "d8": 'while [ "$1" != --output ]; do shift; done; echo x > "$2/classes.dex"',
-            bt / "aapt2": 'while [ $# -gt 0 ]; do case $1 in -o) o=$2;; --manifest) m=$2;; -A) a=$2;; esac; shift; done; cp "$m" "${o%/*}/m.xml"\n'
+            bt / "aapt2": '[ "$1" != compile ] || exit 0; while [ $# -gt 0 ]; do case $1 in -o) o=$2;; --manifest) m=$2;; -A) a=$2;; esac; shift; done; cp "$m" "${o%/*}/m.xml"\n'
                           'cd "$a/.." && zip -q "$o" m.xml && zip -q -r "$o" assets',
             bt / "zipalign": 'cp "$5" "$6"', bt / "apksigner": ":", ndk / "bin/llvm-strip": ":",
             tmp_path / "bin/javac": 'while [ "$1" != -d ]; do shift; done; mkdir -p "$2/org/ps2recomp/pes6"; echo x > "$2/org/ps2recomp/pes6/Pes6Activity.class"'}

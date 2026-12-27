@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />  <!-- WiFi o datos, para los registros -->
 
     <application android:label="PES6"
+        android:icon="@mipmap/icono"
         android:appCategory="game"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"

@@ -44,7 +44,8 @@ if [ -n "$CLAVE" ]; then cp "$CLAVE" "$OUT/stage/assets/clave.txt"; fi  # APK de
 if [ -n "${PES6_AVISO:-}$PERSONAL" ]; then cp "$ROOT/recomp/android/aviso/github.png" "$OUT/stage/assets/"; fi  # aviso inicial y comentarios: docs/aviso.md
 
 sed "s/android:label=\"PES6\"/android:label=\"$LABEL\"/" "$ROOT/recomp/android/AndroidManifest.xml" > "$OUT/stage/AndroidManifest.xml"
-"$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$OUT/stage/AndroidManifest.xml" \
+"$BT/aapt2" compile --dir "$ROOT/recomp/android/res" -o "$OUT/stage/res.zip"
+"$BT/aapt2" link "$OUT/stage/res.zip" -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$OUT/stage/AndroidManifest.xml" \
     --min-sdk-version 29 --target-sdk-version 35 -A "$OUT/stage/assets"
 cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \
    "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
