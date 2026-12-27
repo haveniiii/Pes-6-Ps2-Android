@@ -58,6 +58,9 @@ You need your own copy of the game. The runtime goes in `third_party/PS2Recomp` 
 is part of this repository. `recomp/build.sh <ISO>` prepares the disc and builds the desktop version.
 `tools/android_apk.sh` packages the Android one; with `--mod` it adds the 2026 squads, a file that is not in this repository. Generated code never goes into git.
 
+The online and feedback addresses in this repository are examples (`servidor.example`). To use your own server, run
+`server/salas.py` and `server/registros.py`, and set its address in `Pes6Activity.java` and `recomp/android/assets/registros.txt`.
+
 Notes on each part are in `docs/`, in Spanish.
 
 ## Credits
