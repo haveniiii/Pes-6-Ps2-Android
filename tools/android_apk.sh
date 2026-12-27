@@ -25,7 +25,7 @@ if [ -n "$PERSONAL" ]; then
     if [ -n "${PES6_MOD:-}" ]; then
         # sin -q: grep saldría antes y pipefail daría por malo un .zip bueno
         [ -f "$PES6_MOD" ] && unzip -l "$PES6_MOD" | grep 'partida\.bin' >/dev/null || { echo "PARADA: PES6_MOD debe ser la ruta del .zip del mod"; exit 1; }
-        ICONO=$ROOT/recomp/android/res-2026
+        ICONO=$ROOT/recomp/android/res-2026 LABEL=Pes2026
     else echo "AVISO: sin PES6_MOD, esta APK no lleva el mod"; fi
     [ "$(wc -c < "$PES6_ISO")" -lt 4000000000 ] || { echo "PARADA: la ISO no cabe en una APK (tope de 4 GB)"; exit 1; }
 elif [ -n "${PES6_ISO:-}${PES6_MOD:-}" ]; then echo "PARADA: la ISO y el mod solo van en la APK --personal"; exit 1
