@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -121,7 +122,7 @@ final class Ajustes {
         TextView t = Estilo.texto(a, "", 16, Estilo.INK, false);
         t.setPadding(Estilo.dp(a, 14), 0, Estilo.dp(a, 8), 0);
         row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Switch s = new Switch(a);
+        Switch s = new Switch(new ContextThemeWrapper(a, android.R.style.Theme_Material_Light));  // con el tema de la app sale un texto diminuto
         s.setMinHeight(Estilo.dp(a, 44));
         s.setPadding(0, 0, Estilo.dp(a, 14), 0);
         int[][] states = {{android.R.attr.state_checked}, {}};
