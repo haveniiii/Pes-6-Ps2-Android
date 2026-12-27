@@ -46,7 +46,9 @@ Necesita `IoPaths::cdVirtual` en el runtime (rama `mod-imagenes`).
 - **Mac, disco original y sin partida guardada:** entra en la primera apertura y en la segunda. Las dos caras comparadas de frente (Barella y
   una ya aprobada) salen iguales píxel a píxel; bien los uniformes de PSG, Parma y dos clubes agregados (Liverpool y Newcastle). Un tiempo
   de Madrid–Barcelona sin fallos. Sin el `.zip` vuelven los jugadores originales; disco y tarjetas quedan idénticos.
-  Faltan el segundo tiempo y el teléfono.
+- **Redmi, mod completo:** Real Madrid–Barcelona entero, con alargue y penales: 59,1 fps de media en 685 s (mínimo de una ventana 41,3), lógica
+  59,6 de 60, sin cortes de audio, hasta 66 °C. Antes, un partido entero de selecciones: 59,6 fps. Cuadros de más de 300 ms solo al entrar o salir
+  de los menús entre tiempos. Cara y uniforme de un jugador revisados en el editor. No hay medición del mismo partido sin el mod.
 
 - **Mac, mod completo (177 equipos, 4.054 jugadores):** carga, se guarda una liga con el mod puesto y vuelve a cargar, también después de
   cambiar el `.zip`. Al sacarlo vuelven los originales y la partida normal queda idéntica byte a byte.
