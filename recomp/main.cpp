@@ -4,6 +4,7 @@
 #include "mods.h"
 #include "overrides/pes6_lang.h"
 #include "overrides/pes6_online.h"
+#include "overrides/pes6_online_match.h"
 #include "ps2_runtime.h"
 #if __has_include("register_functions.h")  // PS2Recomp v0.4; upstream llena la tabla densa al cargar
 #include "register_functions.h"
