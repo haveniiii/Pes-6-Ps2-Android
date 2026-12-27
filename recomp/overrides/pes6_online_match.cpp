@@ -6,6 +6,7 @@
 #include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
 #include "pes6_wide.h"
+#include "../mods.h"
 
 #include <atomic>
 #include <chrono>
@@ -50,6 +51,9 @@ constexpr ps2x::net::WarmStep kWarm[] = {
 constexpr uint64_t kReady = 1930u;
 bool g_isMatch = false, g_cardsApplied = false;
 DiscId g_disc;
+std::string g_modId;
+std::vector<uint8_t> g_modChanges;
+uint32_t modTag() { return static_cast<uint32_t>(std::strtoul(g_modId.c_str(), nullptr, 10)); }  // el crc32 con que empieza la huella
 PadCard g_cards[2];  // con lo que entró cada uno
 const uint8_t *g_ram = nullptr;  // desde el primer cuadro del partido
 MatchPause g_pause;
@@ -143,6 +147,13 @@ ps2x::net::Card fromHex(const char *text) {
     return out;
 }
 
+// Los ajustes de este jugador y la huella de su mod, para el primer turno. Otra vez al cargar el mod, que llega después de los hooks.
+void shareCard() {
+    ps2x::net::Card card = fromHex(std::getenv("PES6_ONLINE_CARD"));
+    PadCard::setMod(card.data(), modTag());
+    ps2x::net::setCard(card);
+}
+
 [[noreturn]] void finish(const char *how) {
     std::ofstream(file("partido.txt")) << how << "\n";
     std::printf("[online] fin del partido: %s\n", how);
@@ -212,7 +223,13 @@ bool versionReady() {
     return g_disc.done();
 }
 
-std::string version() { return g_disc.id().empty() ? "" : std::string(kVersion) + "-" + g_disc.id(); }
+// El servidor solo junta a quienes mandan lo mismo (salas, códigos y retos). Sin mod queda como en las versiones que no lo conocen.
+std::string version() { return g_disc.id().empty() ? "" : std::string(kVersion) + "-" + g_disc.id() + (g_modId.empty() ? "" : "-m" + g_modId); }
+
+void useMod(const std::string &id, std::vector<uint8_t> changes) {
+    g_modId = id, g_modChanges = std::move(changes);
+    if (g_isMatch) shareCard();
+}
 
 bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram) {
     PadCard card = PadCard::read(rdram, 0);
@@ -233,6 +250,7 @@ std::string outcome(const std::string &rival) {
     std::getline(std::ifstream(file("partido.txt")), how);
     if (how == "fin") return "";
     if (how == "perdido") return tr("Se perdió la conexión con ", "Connection lost with ") + rival + ".";
+    if (how == "mod") return tr("Los dos deben tener el mismo mod, o ninguno.", "Both players need the same mod, or none.");
     if (how == "separado") return tr("El partido se cortó: los dos equipos dejaron de coincidir.", "The match was cut: the two devices no longer matched.");
     return tr("El partido se cerró antes de terminar.", "The match closed before it ended.");
 }
@@ -240,7 +258,7 @@ std::string outcome(const std::string &rival) {
 void prepareMatch() {
     if (!std::getenv("PES6_ONLINE_MATCH")) return;
     g_isMatch = true;
-    ps2x::net::setCard(fromHex(std::getenv("PES6_ONLINE_CARD")));
+    shareCard();
     ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
     ps2x::net::onPads(pauseRule);
     ps2x::net::onAside([](bool back) { camera::keep(back), wide::keep(back); });
@@ -256,6 +274,17 @@ bool applyCards(uint8_t *rdram) {
     ps2x::net::Card cards[2];
     if (g_cardsApplied || !g_isMatch || !ps2x::net::cards(cards)) return false;
     g_cardsApplied = true;
+    // Las salas ya separan por mod; esto cubre un .zip que cambió o no cargó al abrir el partido.
+    if (PadCard::mod(cards[0].data()) != PadCard::mod(cards[1].data())) finish("mod");
+    if (!g_modChanges.empty()) {
+        try {
+            mods::patchMemory(rdram, g_modChanges, mods::kPlaces);  // antes de la pantalla de equipos y en el mismo punto en los dos lados
+            std::printf("[online] mod %s aplicado\n", g_modId.c_str());
+        } catch (const std::exception &e) {
+            std::printf("[online] mod %s: %s\n", g_modId.c_str(), e.what());
+            finish("mod");
+        }
+    }
     for (int pad = 0; pad < 2; ++pad) {
         PadCard c;
         std::memcpy(&c, cards[pad].data(), PadCard::kSize);

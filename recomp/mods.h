@@ -35,6 +35,8 @@ struct Active {
     fs::path card;      // tarjeta 1 que debe usar el juego; vacía sin mod
     std::string name, error;
     fs::path images, program;  // vacíos si el mod no los trae o todavía no se aplicó
+    std::string id;     // huella del .zip aplicado: online solo se juntan los que tienen la misma
+    fs::path changes;   // partida.bin, para el partido online, que no lee la tarjeta
 };
 
 inline uint16_t u16(const uint8_t *p) { return uint16_t(p[0] | p[1] << 8); }
@@ -236,6 +238,30 @@ inline void patchProgram(uint8_t *ram, const Bytes &changes) {
         }
 }
 
+// Dónde deja el juego cada parte de la partida de opciones (tools/pes6_ram_map.py). El partido online no lee tarjetas: los mismos cambios
+// se escriben aquí. shortcut: direcciones fijas de SLES-54203, el único disco que acepta la app.
+struct Place { uint32_t at, size, ram; };
+inline const std::vector<Place> kPlaces = {};  // PENDIENTE: medir con el juego; vacía, un partido con mod se cierra con aviso
+
+// Comprueba todo antes de escribir: o entran todos los cambios o ninguno, y así los dos teléfonos quedan iguales.
+inline void patchMemory(uint8_t *ram, const Bytes &changes, const std::vector<Place> &places) {
+    if (changes.size() < 8 || std::memcmp(changes.data(), "PES6MOD1", 8) != 0) throw std::runtime_error("partida.bin no es de un mod");
+    for (const bool write : {false, true})
+        for (size_t at = 8; at < changes.size();) {
+            if (changes.size() - at < 8) throw std::runtime_error("partida.bin está cortado");
+            uint32_t to = u32(&changes[at]), n = u32(&changes[at + 4]);
+            at += 8;
+            if (n > changes.size() - at) throw std::runtime_error("partida.bin está cortado");
+            while (n) {  // un cambio puede cruzar de un tramo al siguiente
+                const auto p = std::find_if(places.begin(), places.end(), [&](const Place &q) { return to >= q.at && to - q.at < q.size; });
+                if (p == places.end()) throw std::runtime_error("un cambio del mod no tiene lugar en la memoria");
+                const uint32_t k = std::min(n, p->size - (to - p->at));
+                if (write) std::memcpy(ram + p->ram + (to - p->at), &changes[at], k);
+                to += k, n -= k, at += k;
+            }
+        }
+}
+
 // Deja lista la tarjeta del mod. Con más de un .zip usa el primero por nombre. Si algo falla, el juego abre sin mod y `error` dice por qué.
 inline Active prepare(const fs::path &disc, const fs::path &folder) {
     Active a;
@@ -253,7 +279,7 @@ inline Active prepare(const fs::path &disc, const fs::path &folder) {
         if (fs::file_size(zip) > kMaxFile) throw std::runtime_error("el .zip es demasiado grande");
         const Bytes raw = readFile(zip);
         const fs::path home = disc / "mods" / a.name, card = home / "mc0", mine = card / kSave / kSave, normal = disc / "mc0" / kSave / kSave,
-                       mark = home / "aplicado.txt", images = home / "imagenes.bin", program = home / "programa.bin";
+                       mark = home / "aplicado.txt", images = home / "imagenes.bin", program = home / "programa.bin", data = home / "partida.bin";
         const std::string id = std::to_string(crc32(0, raw.data(), uInt(raw.size()))) + "-" + std::to_string(raw.size());
         std::string have;
         std::getline(std::ifstream(mark), have);
@@ -277,7 +303,7 @@ inline Active prepare(const fs::path &disc, const fs::path &folder) {
                     for (const char *icon : {"icon.sys", "icon_view"})
                         if (const auto f = files.find(std::string("base/") + icon); f != files.end()) writeFile(mine.parent_path() / icon, f->second);
                 fs::remove(mark);  // si se corta a medias, el próximo arranque lo hace todo de nuevo
-                for (const fs::path &p : {images, program}) {
+                for (const fs::path &p : {images, program, data}) {
                     const auto f = files.find(p.filename().string());
                     if (f != files.end()) writeFile(p, f->second);
                     else fs::remove(p);
@@ -288,6 +314,11 @@ inline Active prepare(const fs::path &disc, const fs::path &folder) {
             }
         }
         if (have == id) {
+            if (!fs::exists(data)) {  // aplicado por una versión anterior, que no lo guardaba
+                const auto files = unzip(raw);
+                if (const auto f = files.find("partida.bin"); f != files.end()) writeFile(data, f->second);
+            }
+            a.id = id, a.changes = data;
             if (fs::exists(images)) a.images = images;
             if (fs::exists(program)) a.program = program;
         }

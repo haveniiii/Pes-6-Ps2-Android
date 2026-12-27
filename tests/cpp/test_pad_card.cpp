@@ -29,6 +29,15 @@ int main() {
     std::memset(bad.name, 'Z', sizeof(bad.name));
     CHECK(bad.checked().name[PadCard::kName - 1] == 0 && bad.checked().name[PadCard::kName - 2] == 'Z');
 
+    // La huella del mod viaja en lo que sobraba, y una versión anterior manda 0. No cambia los ajustes que se aplican.
+    uint8_t wire[PadCard::kSize];
+    std::memcpy(wire, &c, sizeof(wire));
+    CHECK(PadCard::mod(wire) == 0);
+    PadCard::setMod(wire, 0xABC89AF7u);
+    PadCard back;
+    std::memcpy(&back, wire, sizeof(wire));
+    CHECK(PadCard::mod(wire) == 0xABC89AF7u && back.checked() == c.checked());
+
     // Alguien se pasó de lado y conectó un tercer mando: vuelve todo a su sitio sin tocar lo demás.
     ram[0x3AA201] = 1, ram[0x3AA235] = 0, ram[0x3AA269] = 1;
     const PadCard cards[2] = {PadCard{}, c};

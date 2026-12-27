@@ -3,7 +3,7 @@
 Acepta cualquier reto, abre el partido como lo haría la app y lo juega con pes6_agent.py: sus reglas o Jev. El que reta es el local: elige
 estadio, hora y clima, salta las repeticiones y decide qué hacer en el descanso y al final. Al terminar vuelve a la sala. Se cierra con Ctrl-C.
 Cada partido queda en build-qa/rival/<fecha>/log, con un resumen de red y cuadros."""
-import argparse, os, re, shutil, signal, socket, subprocess, sys, time
+import argparse, os, re, shutil, signal, socket, subprocess, sys, time, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,6 +14,12 @@ import salas as s  # noqa: E402
 from online_soak import Reader  # noqa: E402
 
 OUT = ROOT / "build-qa" / "rival"
+
+
+def mod(folder):
+    """Lo que suma el mod a la versión, como online::version(): el servidor solo junta a quienes tienen el mismo, o ninguno."""
+    zips = sorted(p for p in folder.glob("*") if p.suffix.lower() == ".zip" and p.name[0] != ".") if folder.is_dir() else []
+    return "-m%d-%d" % (zlib.crc32(zips[0].read_bytes()), zips[0].stat().st_size) if zips else ""
 
 
 class Lobby:
@@ -204,7 +210,7 @@ def main():
     shutil.copy2(args.exe, exe)
     version = re.search(rb"\0(pes6-ps2-\d+)\0", exe.read_bytes())[1].decode()
     host, port = args.servidor.rsplit(":", 1)
-    lobby = Lobby((host, int(port)), args.nombre, version + "-" + disc(pilot.ISO), args.sala)
+    lobby = Lobby((host, int(port)), args.nombre, version + "-" + disc(pilot.ISO) + mod(Path(os.environ.get("PES6_MODS", ROOT / "mods"))), args.sala)
     try:
         while True:
             match = lobby.wait()

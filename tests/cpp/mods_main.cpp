@@ -18,6 +18,19 @@ int main(int argc, char **argv) {
             }
             return 0;
         }
+        if (what == "memoria" && argc >= 7) {  // mods memoria <memoria> <partida.bin> <partida> <largo> <dirección> ...
+            Bytes ram = readFile(argv[2]);
+            std::vector<Place> places;
+            for (int i = 4; i + 2 < argc; i += 3) places.push_back({uint32_t(std::stoul(argv[i])), uint32_t(std::stoul(argv[i + 1])), uint32_t(std::stoul(argv[i + 2]))});
+            try {
+                patchMemory(ram.data(), readFile(argv[3]), places);
+            } catch (...) {
+                writeFile(argv[2], ram);
+                throw;
+            }
+            writeFile(argv[2], ram);
+            return 0;
+        }
         if (what == "programa" && argc == 4) {
             Bytes ram = readFile(argv[2]);
             try {

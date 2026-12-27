@@ -14,8 +14,5 @@ apunta a una carpeta que no existe: el juego original y su partida normal no cam
 
 ## Online
 
-El partido online corre siempre sin el mod: `MatchActivity` pone `PES6_ONLINE_MATCH` y `main.cpp` no carga ni la partida, ni las imágenes, ni los
-cambios al ejecutable. Los dos teléfonos juegan con los datos del disco, así que da lo mismo si uno tiene el mod activado y el otro no. Del menú
-solo pasan los ajustes de `PadCard` (cursor, arquero, nombre), que se revisan al llegar. Por eso `kVersion` no cambia. Visto en el código; falta
-el partido real entre un teléfono con mod y otro sin él. La resolución tampoco separa: los 5 partidos del 26-12 fueron Mac a x1 contra Redmi a x2.
-La primera pantalla avisa que online se juega con los equipos originales.
+El interruptor decide con quién se juega: encendido, solo se ven quienes tienen el mismo `.zip`; apagado, quienes no tienen mod (incluidas las
+versiones anteriores de la app). Detalle en [mods.md](mods.md). La resolución no separa: los 5 partidos del 26-12 fueron Mac a x1 contra Redmi a x2.

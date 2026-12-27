@@ -1,5 +1,6 @@
 """La carpeta mods con un disco y una partida inventados: no hace falta el juego."""
 import os
+import random
 import shutil
 import struct
 import subprocess
@@ -13,6 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import pes6_data as data  # noqa: E402
 import pes6_mod as mod  # noqa: E402
+import pes6_ram_map as ram_map  # noqa: E402
+import pes6_rival as rival  # noqa: E402
 
 CXX = shutil.which("clang++") or shutil.which("g++")
 SAVE = Path("BESLES-54203PES6OPT/BESLES-54203PES6OPT")
@@ -156,6 +159,45 @@ class ModsTest(unittest.TestCase):
         self.assertIn("le falta", self.run_mod()[2])
         self.assertEqual(self.normal.read_bytes(), before)
         self.assertFalse((self.card() / SAVE).exists())
+
+    def test_keeps_the_changes_for_the_online_match(self):
+        self.zip()
+        self.run_mod()
+        kept = self.disc / "mods/liga/partida.bin"
+        first = kept.read_bytes()
+        self.assertEqual(first, zipfile.ZipFile(self.mods / "liga.zip").read("partida.bin"))
+        kept.unlink()  # aplicado por una versión que no lo guardaba: aparece sin tocar la partida del mod
+        saved = (self.card() / SAVE).read_bytes()
+        self.run_mod()
+        self.assertEqual((kept.read_bytes(), (self.card() / SAVE).read_bytes()), (first, saved))
+        self.assertRegex(rival.mod(self.mods), r"^-m[0-9]+-[0-9]+$")
+        self.assertEqual(rival.mod(self.disc), "")
+
+    def memory(self, ram, changes, *places):
+        r, c = Path(self.tmp.name, "ram"), Path(self.tmp.name, "partida.bin")
+        r.write_bytes(ram)
+        mod.write(self.mods / "m.zip", "m", changes)
+        c.write_bytes(zipfile.ZipFile(self.mods / "m.zip").read("partida.bin"))
+        p = subprocess.run([self.exe, "memoria", r, c, *(str(v) for q in places for v in q)], capture_output=True, text=True, timeout=30)
+        return p.returncode, p.stdout, r.read_bytes()
+
+    def test_memory_changes_all_or_nothing(self):
+        ram = bytes(range(256)) * 4
+        places = (100, 50, 600), (150, 50, 200)
+        code, _, out = self.memory(ram, [(110, b"ab"), (148, b"WXYZ")], *places)
+        want = bytearray(ram)
+        want[610:612], want[648:650], want[200:202] = b"ab", b"WX", b"YZ"
+        self.assertEqual((code, out), (0, bytes(want)))
+        for bad in ([(110, b"ab"), (198, b"WXYZ")], [(110, b"ab"), (90, b"c")]):
+            code, said, out = self.memory(ram, bad, *places)
+            self.assertEqual((code, out), (3, ram))
+            self.assertIn("no tiene lugar", said)
+
+    def test_ram_map(self):
+        rng = random.Random(1)
+        save = rng.randbytes(3000)
+        ram = rng.randbytes(500) + save[1000:1600] + rng.randbytes(300) + save[1600:2000] + bytes(64)
+        self.assertEqual(ram_map.segments(save, ram, [(1000, 1000)]), [(1000, 600, 500, 1), (1600, 400, 1400, 1)])
 
     @staticmethod
     def afs(files, start=None):

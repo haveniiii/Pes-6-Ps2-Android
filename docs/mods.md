@@ -18,8 +18,14 @@ mod anterior, no las ligas. Si no hay partida de opciones, se usa la que trae el
 pregunta si guarda una (Save) y el mod entra en el arranque siguiente. Si el `.zip` está
 dañado, el juego abre sin mod y avisa (en el Mac, en la consola).
 
-El partido online no usa ninguna tarjeta: todos juegan con los datos del disco, con mod o sin él. Llevar el mod al online exige que
-los dos tengan el mismo, y sumar su huella a `online::version()`.
+## Online
+
+- **Con quién:** la huella del `.zip` (crc32 y tamaño) se suma a `online::version()`. El servidor ya junta solo a quienes mandan lo mismo, en salas,
+  códigos y retos: no cambia. Sin mod se manda lo de siempre, así que las versiones anteriores cuentan como mod apagado.
+- **Al empezar el partido** cada lado manda además el crc32 en su ficha (`PadCard`). Si no coincide, o el mod no cargó, se cierra con un aviso.
+- **Los datos:** el partido no lee tarjetas. Las imágenes y los cambios al ejecutable entran igual que siempre; los de `partida.bin` se escriben en la
+  memoria (`patchMemory`) en el primer turno, antes de elegir equipos y en el mismo punto en los dos. Lo que cada uno haya editado no participa.
+- **Direcciones** (`kPlaces`): PENDIENTES de medir con el juego, con `tools/pes6_ram_map.py`.
 
 ## El archivo
 

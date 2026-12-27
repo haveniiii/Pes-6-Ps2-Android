@@ -117,7 +117,7 @@ private:
             return true;
         }
         const char *help[] = {tr("Crea una partida y comparte el código con un amigo.", "Create a match and share the code with a friend."), tr("Escribe el código que te pasó tu amigo.", "Enter the code your friend gave you."),
-                              tr("Entra a una sala y reta a otro jugador.", "Join a room and challenge another player."), tr("Cambia el nombre que ven los demás.", "Change the name others see.")};
+                              tr("Reta a otro jugador. Solo ves a quienes tienen el mod igual que tú.", "Challenge another player. You only see players with the same mod setting."), tr("Cambia el nombre que ven los demás.", "Change the name others see.")};
         show("NETWORK", {tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name},
              v.online || m_cursor == 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
         return true;

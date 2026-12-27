@@ -37,6 +37,11 @@ struct PadCard {
         return c;
     }
 
+    // Los últimos 4 bytes viajan con la huella del mod: 0 sin mod, que es lo que mandan las versiones anteriores.
+    static constexpr size_t kModAt = 20u;
+    static uint32_t mod(const uint8_t *card) { return uint32_t(card[kModAt]) | uint32_t(card[kModAt + 1]) << 8 | uint32_t(card[kModAt + 2]) << 16 | uint32_t(card[kModAt + 3]) << 24; }
+    static void setMod(uint8_t *card, uint32_t v) { for (size_t i = 0; i < 4; ++i) card[kModAt + i] = static_cast<uint8_t>(v >> 8 * i); }
+
     void setName(const std::string &s) {
         std::memset(name, 0, kName);
         std::memcpy(name, s.data(), std::min(s.size(), kName - 1));

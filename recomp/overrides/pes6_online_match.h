@@ -3,6 +3,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "pes6_lobby.h"
 #include "pes6_pad_card.h"
@@ -13,7 +14,10 @@ namespace pes6::online {
 
 std::string file(const char *name);  // archivo propio del online
 bool versionReady();                 // false mientras se lee el disco para saber cuál es; la primera llamada empieza
-std::string version();               // solo juegan entre sí los equipos con el mismo programa y el mismo disco
+std::string version();               // solo juegan entre sí los equipos con el mismo programa, el mismo disco y el mismo mod (o ninguno)
+
+// El mod con que se abrió este proceso; sin llamarla, ninguno. id: su huella; changes: su partida.bin, que el partido escribe en la memoria.
+void useMod(const std::string &id, std::vector<uint8_t> changes);
 
 // En el juego normal: abre el partido y deja este proceso en pausa hasta que termine.
 bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram);  // rdram: de ahí salen los ajustes del mando 1

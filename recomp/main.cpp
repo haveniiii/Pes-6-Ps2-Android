@@ -153,7 +153,8 @@ int main(int argc, char *argv[]) {
             PS2Runtime::setIoPaths(paths);
             std::cout << "[pes6] cdImage = " << paths.cdImage << std::endl;
         }
-        if (!std::getenv("PES6_ONLINE_MATCH")) {  // el partido online no usa tarjeta: ahí todos juegan con los datos del disco
+        {
+            const bool match = std::getenv("PES6_ONLINE_MATCH") != nullptr;  // no usa tarjeta: escribe los cambios en la memoria (pes6_online_match.cpp)
             const char *folder = std::getenv("PES6_MODS");
             pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
             std::shared_ptr<const pes6::mods::Images> images;
@@ -166,14 +167,15 @@ int main(int argc, char *argv[]) {
             if (!mod.error.empty()) {
                 std::cout << "[mods] " << mod.name << ": " << mod.error << "; se juega sin el mod" << std::endl;
 #if defined(__ANDROID__)
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ".").c_str(), nullptr);
+                if (!match) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "PES6", ("No se pudo cargar el mod \"" + mod.name + "\": " + mod.error + ".").c_str(), nullptr);
 #endif
             } else if (!mod.card.empty()) {
                 PS2Runtime::IoPaths paths = PS2Runtime::getIoPaths();
-                paths.mcRoot = mod.card;
+                if (!match) paths.mcRoot = mod.card;
                 if (images)  // el disco no se toca: cada lectura de 0_TEXT.AFS toma del mod lo que cambia
                     paths.cdVirtual["0_text.afs"] = {images->size(), [images](uint64_t at, uint8_t *dst, size_t n) { return images->read(at, dst, n); }};
                 PS2Runtime::setIoPaths(paths);
+                if (!mod.id.empty()) pes6::online::useMod(mod.id, pes6::mods::readFile(mod.changes));
                 std::cout << "[mods] " << mod.name << ": tarjeta " << mod.card << std::endl;
             }
         }
