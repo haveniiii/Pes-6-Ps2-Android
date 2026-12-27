@@ -1,6 +1,6 @@
 # Aviso inicial y comentarios
 
-Solo en las APK compiladas con `PES6_AVISO=1 tools/android_apk.sh`. Sale cada vez que se abre: estado del juego, objetivo de la prueba,
+Solo en las APK compiladas con `PES6_AVISO=1 tools/android_apk.sh`. Sale cada vez que se abre: estado del juego,
 interruptor del mod (si la APK lo trae), ajustes, "Enviar comentario" y créditos. Es independiente del interruptor (`PES6_CLAVE`) y de la ISO.
 Los textos están en `Aviso.java`.
 

@@ -19,7 +19,7 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Aviso al abrir una APK de prueba: estado, objetivo, interruptor del mod, ajustes, comentarios y créditos (docs/aviso.md). Solo si trae assets/aviso.txt. */
+/** Aviso al abrir una APK de prueba: estado, interruptor del mod, ajustes, comentarios y créditos (docs/aviso.md). Solo si trae assets/aviso.txt. */
 final class Aviso {
 
     private static final int MAX = 500;  // TEXT_MAX de server/registros.py
@@ -46,8 +46,9 @@ final class Aviso {
         LinearLayout info = new LinearLayout(a), menu = new LinearLayout(a);
         info.setOrientation(LinearLayout.VERTICAL);
         menu.setOrientation(LinearLayout.VERTICAL);
-        info.addView(Estilo.bloque(a, Idioma.t("Estado", "Status"), Idioma.t("Jugable.", "Playable.")));
-        info.addView(Estilo.bloque(a, Idioma.t("Objetivo", "Goal"), Idioma.t("Testear rendimiento del juego y de red.", "Test game and network performance.")));
+        info.addView(Estilo.bloque(a, Idioma.t("Estado", "Status"), Idioma.t(
+                "Versión de prueba, jugable. Falta comprobar el rendimiento y el online en más teléfonos.",
+                "Playable test version. Performance and online play still need testing on more phones.")));
         View mod = Ajustes.interruptor(a);
         if (mod != null) info.addView(mod);
         opcion(menu, Idioma.t("Jugar", "Play"), true, play);
