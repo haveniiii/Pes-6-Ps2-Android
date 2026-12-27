@@ -129,7 +129,7 @@ final class Ajustes {
         s.setTrackTintList(new ColorStateList(states, new int[] {0xFF24427C, 0xFF6E6A66}));
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(s);
-        Runnable tell = () -> t.setText(s.isChecked() ? Idioma.t("Activado: equipos de diciembre de 2026", "On: teams from December 2026") : Idioma.t("Desactivado: juego original de 2006", "Off: original 2006 game"));
+        Runnable tell = () -> t.setText(s.isChecked() ? Idioma.t("Activado: equipos de 2026. Online, los originales", "On: 2026 teams. Online uses the originals") : Idioma.t("Desactivado: juego original de 2006", "Off: original 2006 game"));
         s.setChecked(mod(a));
         tell.run();
         s.setOnCheckedChangeListener((v, on) -> { guardar(a, on, escala(a)); tell.run(); });
