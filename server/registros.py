@@ -85,7 +85,7 @@ def limpiar(s):
 
 
 COUNT, MS, FPS = num(0, 2**32), num(0, 1e7), num(0, 1000)
-SEG = {k: COUNT for k in "vel ee vu gif cola red gpu mhz max prim draw".split()}
+SEG = {k: COUNT for k in "vel ee vu gif cola red gpu mhz max prim draw cuad".split()}
 CAMPOS = group({
     "v": num(1, 99), "sesion": text(r"[0-9a-f]{16}"), "tipo": text("juego|online"),
     "apk": text(r"[0-9A-Za-z._+-]{1,60}"), "marca": text(r"[\w .+()-]{1,40}"), "modelo": text(r"[\w .+()-]{1,40}"),

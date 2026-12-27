@@ -31,8 +31,9 @@ el juego (`SDLThread`). `escala` y esos dos necesitan el `server/registros.py` n
 `apk` es la versión con la que se jugó, anotada al empezar la sesión; "anterior" si venía de una APK que no la anotaba (0.2 o antes).
 En la 0.2 y anteriores no valen `temp`, `bateria` ni `cargando` del Redmi: Android le dio a la app siempre 23,6 grados y 85 %. Desde la
 siguiente el nivel sale del medidor, y si el aviso no calza con él, la muestra va sin `temp`.
-Desde la 0.5, cada partido trae `vel` (% de la velocidad normal en cada segundo), `bajas` (los 40 segundos más lentos, bajo 90) y `normal` (el
-promedio de los segundos buenos, para comparar). Cómo leer una baja: `mhz` menor que en `normal` con `prim` y `draw` iguales es calor; `prim` o
+Desde la 0.5, cada partido trae `vel` (% de la velocidad normal en cada segundo), `bajas` (los 40 peores segundos: velocidad bajo 90 o menos de 50 cuadros dibujados, `cuad`) y `normal` (el
+promedio de los segundos buenos, para comparar). Cómo leer una baja: `max` menor que en `normal` es
+calor o ahorro de energía (es el tope que el teléfono permite en ese momento; falta si no deja leerlo); `mhz` solo no dice nada, porque baja cuando hay poco que hacer; `prim` o
 `draw` mayores es una escena pesada; `red` alto es esperar al rival; `gpu` alto, la GPU; `cola` alto, otra app usando el procesador; `ee`, `vu` o
 `gif` cerca de 100 dicen qué hilo no da más. `rep_vel` cerca de 100 es una repetición a su velocidad: la cámara lenta es del juego.
 Al volver a abrir, el registro anterior queda en `pes6.ant.log` y `partido.ant.log`.

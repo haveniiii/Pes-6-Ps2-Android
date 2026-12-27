@@ -123,7 +123,7 @@ def test_causa_del_corte(run):
     assert registros.CAMPOS(got) == got
 
 
-SEG = "[seg] vel=%d ee=%d vu=40 gif=30 cola=2 red=0 gpu=5 mhz=%d max=2400 prim=9000 draw=300 rep=%d\n"
+SEG = "[seg] vel=%d ee=%d vu=40 gif=30 cola=2 red=0 gpu=5 mhz=%d max=2400 prim=9000 draw=300 cuad=60 rep=%d\n"
 
 
 def test_segundos_lentos(run):
@@ -133,6 +133,12 @@ def test_segundos_lentos(run):
     assert p["vel"] == [100, 31, 100] and (p["rep_s"], p["rep_vel"]) == (1, 100)
     assert (p["normal"]["ee"], p["normal"]["mhz"]) == (65, 2300)
     assert [(b["s"], b["vel"], b["mhz"], b["rep"]) for b in p["bajas"]] == [(1, 31, 1100, False)]
+    assert registros.CAMPOS(got) == got
+    # a tirones con el juego a su velocidad, y un teléfono que no deja leer el tope
+    slow = (SEG % (100, 60, 2400, 0)).replace("cuad=60", "cuad=38").replace("max=2400", "max=-1")
+    got = json.loads(run(log="[pes6] escena 8/1/2\n" + SEG % (100, 60, 2400, 0) + slow))
+    b, = got["partidos"][0]["bajas"]
+    assert (b["s"], b["vel"], b["cuad"]) == (1, 100, 38) and "max" not in b
     assert registros.CAMPOS(got) == got
     many = json.loads(run(log="[pes6] escena 8/1/2\n" + "".join(SEG % (i, 9, 9, 0) for i in range(89, 0, -1))))["partidos"][0]
     assert sorted(b["vel"] for b in many["bajas"]) == list(range(1, 41))

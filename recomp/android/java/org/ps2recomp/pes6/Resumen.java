@@ -27,9 +27,9 @@ final class Resumen {
     private static final Pattern CUADROS = Pattern.compile("\\[cuadros\\] dibujados/s=" + N + ".*peor=" + N + "ms");
     private static final Pattern PERF = Pattern.compile("\\[perf\\] .*audio_underruns=\\+(\\d{1,10})");
     /** Lo que mide el juego cada segundo (ps2xSecondRow, en el runtime). El primero es la velocidad, en % de la normal. */
-    private static final String[] SEG_CAMPOS = {"vel", "ee", "vu", "gif", "cola", "red", "gpu", "mhz", "max", "prim", "draw"};
-    private static final Pattern SEG = Pattern.compile("\\[seg\\] " + String.join("=(\\d{1,7}) ", SEG_CAMPOS) + "=(\\d{1,7}) rep=([01])$");
-    private static final int NORMAL = 97, BAJA = 90;
+    private static final String[] SEG_CAMPOS = {"vel", "ee", "vu", "gif", "cola", "red", "gpu", "mhz", "max", "prim", "draw", "cuad"};
+    private static final Pattern SEG = Pattern.compile("\\[seg\\] " + String.join("=(-?\\d{1,7}) ", SEG_CAMPOS) + "=(-?\\d{1,7}) rep=([01])$");
+    private static final int NORMAL = 97, BAJA = 90, CUADROS_BAJOS = 50;
     private static final Pattern RED = Pattern.compile("\\[net\\] turno=(\\d{1,10}) ping=" + N + "ms esperas=(\\d{1,10})/600 espera_media=" + N
             + "ms peor=" + N + "ms (directo|por el servidor)( SEPARADOS)?");
     private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})(?: causa=(propia|sin-contacto|callado|quieto))?");
@@ -47,18 +47,27 @@ final class Resumen {
         final long[] suma = new long[SEG_CAMPOS.length];
         long segundos, normales, rep, repVel;
 
+        /** Lo más bajo entre la velocidad y los cuadros, en % de lo normal: la imagen puede ir a tirones con el juego a su velocidad. */
+        private static long peor(long[] x) { return Math.min(x[1], x[SEG_CAMPOS.length] * 100 / 60); }
+
+        /** Un -1 es un dato que el teléfono no deja leer: no se manda. */
+        private static void campos(StringBuilder b, long[] x, int from) {
+            for (int i = 0; i < SEG_CAMPOS.length; i++)
+                if (x[from + i] >= 0) b.append(b.charAt(b.length() - 1) == '{' ? "\"" : ",\"").append(SEG_CAMPOS[i]).append("\":").append(x[from + i]);
+        }
+
         void segundo(Matcher m) {
             long[] x = new long[SEG_CAMPOS.length + 2];
             x[0] = segundos++;
             for (int i = 1; i < x.length; i++) x[i] = Long.parseLong(m.group(i));
             if (vel.size() < MAX_VEL) vel.add(Long.toString(x[1]));
             if (x[x.length - 1] == 1) { rep++; repVel += x[1]; }
-            if (x[1] >= NORMAL) { normales++; for (int i = 0; i < suma.length; i++) suma[i] += x[i + 1]; }
-            if (x[1] >= BAJA) return;
+            if (x[1] >= NORMAL && x[SEG_CAMPOS.length] >= CUADROS_BAJOS) { normales++; for (int i = 0; i < suma.length; i++) suma[i] += x[i + 1]; }
+            if (x[1] >= BAJA && x[SEG_CAMPOS.length] >= CUADROS_BAJOS) return;
             bajas.add(x);
             if (bajas.size() <= MAX_BAJAS) return;
             int fast = 0;
-            for (int i = 1; i < bajas.size(); i++) if (bajas.get(i)[1] > bajas.get(fast)[1]) fast = i;
+            for (int i = 1; i < bajas.size(); i++) if (peor(bajas.get(i)) > peor(bajas.get(fast))) fast = i;
             bajas.remove(fast);
         }
 
@@ -70,13 +79,15 @@ final class Resumen {
             List<String> all = new ArrayList<>();
             for (long[] x : bajas) {
                 StringBuilder one = new StringBuilder("{\"s\":" + x[0]);
-                for (int i = 0; i < SEG_CAMPOS.length; i++) one.append(",\"").append(SEG_CAMPOS[i]).append("\":").append(x[i + 1]);
+                campos(one, x, 1);
                 all.add(one.append(",\"rep\":").append(x[x.length - 1] == 1).append('}').toString());
             }
             lista(b, "bajas", all);
             if (normales == 0) return;
             b.append(",\"normal\":{");
-            for (int i = 0; i < SEG_CAMPOS.length; i++) b.append(i == 0 ? "\"" : ",\"").append(SEG_CAMPOS[i]).append("\":").append(suma[i] / normales);
+            long[] media = new long[suma.length];
+            for (int i = 0; i < suma.length; i++) media[i] = Math.floorDiv(suma[i], normales);
+            campos(b, media, 0);
             b.append('}');
         }
     }
