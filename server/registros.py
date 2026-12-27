@@ -85,6 +85,7 @@ def limpiar(s):
 
 
 COUNT, MS, FPS = num(0, 2**32), num(0, 1e7), num(0, 1000)
+SEG = {k: COUNT for k in "vel ee vu gif cola red gpu mhz max prim draw".split()}
 CAMPOS = group({
     "v": num(1, 99), "sesion": text(r"[0-9a-f]{16}"), "tipo": text("juego|online"),
     "apk": text(r"[0-9A-Za-z._+-]{1,60}"), "marca": text(r"[\w .+()-]{1,40}"), "modelo": text(r"[\w .+()-]{1,40}"),
@@ -95,7 +96,8 @@ CAMPOS = group({
                      "espera": text("sin-ventana|tecla|toque|otro"),  # la app no respondía: qué esperaba Android y dónde estaba cada hilo
                      "hilos": many(group({"hilo": text("main|SDLThread|otro"), "estado": text("[A-Za-z]{1,20}"),
                                           "pila": many(text(r"[A-Za-z0-9_.$+:-]{1,120}"), 24)}), 4)}),
-    "partidos": many(group({"fps": many(FPS, 720), "peor_ms": many(MS, 720), "logica": many(FPS, 720), "perf": COUNT, "audio": COUNT}), 20),
+    "partidos": many(group({"fps": many(FPS, 720), "peor_ms": many(MS, 720), "logica": many(FPS, 720), "perf": COUNT, "audio": COUNT,
+                            "vel": many(COUNT, 1200), "rep_s": COUNT, "rep_vel": COUNT, "normal": group(SEG), "bajas": many(group({"s": COUNT, "rep": flag, **SEG}), 40)}), 20),
     "ultimos_fps": many(FPS, 24),
     "red": many(group({"turno": COUNT, "ping": MS, "esperas": COUNT, "media": MS, "peor": MS, "directo": flag, "separado": flag}), 400),
     "fin": text("fin|perdido|separado|mod|carga"), "turno_corte": COUNT, "causa": text("propia|sin-contacto|callado|quieto"), "paradas_ms": many(COUNT, 50),

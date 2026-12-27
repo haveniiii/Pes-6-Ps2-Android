@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  */
 final class Resumen {
 
-    private static final int MAX_PARTIDOS = 20, MAX_VENTANAS = 720, MAX_RED = 400, MAX_EQUIPO = 400, ULTIMOS = 24;
+    private static final int MAX_PARTIDOS = 20, MAX_VENTANAS = 720, MAX_RED = 400, MAX_EQUIPO = 400, ULTIMOS = 24, MAX_VEL = 1200, MAX_BAJAS = 40;
     private static final String N = "(\\d{1,10}(?:\\.\\d{1,3})?)";
     private static final Pattern ESCALA = Pattern.compile("\\[gs\\] Vulkan renderer, scale ([1-8])\\b");
     private static final Pattern GPU = Pattern.compile("\\[gpu\\] (.{1,60}) vulkan=[\\d.]+ driver=(\\d{1,10}) mezcla=(doble|alterna)$");
@@ -26,6 +26,10 @@ final class Resumen {
     private static final Pattern LOGICA = Pattern.compile("\\[pes6\\] logica/s=" + N);
     private static final Pattern CUADROS = Pattern.compile("\\[cuadros\\] dibujados/s=" + N + ".*peor=" + N + "ms");
     private static final Pattern PERF = Pattern.compile("\\[perf\\] .*audio_underruns=\\+(\\d{1,10})");
+    /** Lo que mide el juego cada segundo (ps2xSecondRow, en el runtime). El primero es la velocidad, en % de la normal. */
+    private static final String[] SEG_CAMPOS = {"vel", "ee", "vu", "gif", "cola", "red", "gpu", "mhz", "max", "prim", "draw"};
+    private static final Pattern SEG = Pattern.compile("\\[seg\\] " + String.join("=(\\d{1,7}) ", SEG_CAMPOS) + "=(\\d{1,7}) rep=([01])$");
+    private static final int NORMAL = 97, BAJA = 90;
     private static final Pattern RED = Pattern.compile("\\[net\\] turno=(\\d{1,10}) ping=" + N + "ms esperas=(\\d{1,10})/600 espera_media=" + N
             + "ms peor=" + N + "ms (directo|por el servidor)( SEPARADOS)?");
     private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})(?: causa=(propia|sin-contacto|callado|quieto))?");
@@ -38,6 +42,43 @@ final class Resumen {
     private static final class Partido {
         final List<String> fps = new ArrayList<>(), peor = new ArrayList<>(), logica = new ArrayList<>();
         long perf, audio;
+        final List<String> vel = new ArrayList<>();
+        final List<long[]> bajas = new ArrayList<>();  // segundo y campos de los más lentos
+        final long[] suma = new long[SEG_CAMPOS.length];
+        long segundos, normales, rep, repVel;
+
+        void segundo(Matcher m) {
+            long[] x = new long[SEG_CAMPOS.length + 2];
+            x[0] = segundos++;
+            for (int i = 1; i < x.length; i++) x[i] = Long.parseLong(m.group(i));
+            if (vel.size() < MAX_VEL) vel.add(Long.toString(x[1]));
+            if (x[x.length - 1] == 1) { rep++; repVel += x[1]; }
+            if (x[1] >= NORMAL) { normales++; for (int i = 0; i < suma.length; i++) suma[i] += x[i + 1]; }
+            if (x[1] >= BAJA) return;
+            bajas.add(x);
+            if (bajas.size() <= MAX_BAJAS) return;
+            int fast = 0;
+            for (int i = 1; i < bajas.size(); i++) if (bajas.get(i)[1] > bajas.get(fast)[1]) fast = i;
+            bajas.remove(fast);
+        }
+
+        /** Los segundos lentos, y el promedio de los normales para compararlos. */
+        void lentos(StringBuilder b) {
+            lista(b, "vel", vel);
+            if (rep > 0) b.append(",\"rep_s\":").append(rep).append(",\"rep_vel\":").append(repVel / rep);
+            if (bajas.isEmpty()) return;
+            List<String> all = new ArrayList<>();
+            for (long[] x : bajas) {
+                StringBuilder one = new StringBuilder("{\"s\":" + x[0]);
+                for (int i = 0; i < SEG_CAMPOS.length; i++) one.append(",\"").append(SEG_CAMPOS[i]).append("\":").append(x[i + 1]);
+                all.add(one.append(",\"rep\":").append(x[x.length - 1] == 1).append('}').toString());
+            }
+            lista(b, "bajas", all);
+            if (normales == 0) return;
+            b.append(",\"normal\":{");
+            for (int i = 0; i < SEG_CAMPOS.length; i++) b.append(i == 0 ? "\"" : ",\"").append(SEG_CAMPOS[i]).append("\":").append(suma[i] / normales);
+            b.append('}');
+        }
     }
 
     private Resumen() {}
@@ -92,6 +133,8 @@ final class Resumen {
                 }
             } else if (s.contains("[perf]")) {
                 if (actual != null && (m = PERF.matcher(s)).find()) { actual.perf++; actual.audio += Long.parseLong(m.group(1)); }
+            } else if (s.contains("[seg]")) {
+                if (actual != null && (m = SEG.matcher(s)).find()) actual.segundo(m);
             } else if (s.contains("[net]")) {
                 if ((m = RED.matcher(s)).find()) {
                     red.add("{\"turno\":" + numero(m.group(1)) + ",\"ping\":" + numero(m.group(2)) + ",\"esperas\":" + numero(m.group(3))
@@ -125,6 +168,7 @@ final class Resumen {
             lista(b, "fps", x.fps);
             lista(b, "peor_ms", x.peor);
             lista(b, "logica", x.logica);
+            x.lentos(b);
             p.add(b.append('}').toString());
         }
         lista(out, "partidos", p);

@@ -276,6 +276,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     if (match) unsetenv("PS2X_LOAD");
     setenv("PS2X_PAD_SCRIPT", pad.c_str(), 0);
     setenv("PS2X_PERF_LOG", "1", 0);  // una línea [perf] cada 5 s en pes6.log
+    setenv("PS2X_SEG", "1", 0);  // y una [seg] por segundo: qué frenó al juego
     setenv("PS2X_GS_RENDERER", "vk", 0);
     setenv("PS2X_GS_SCALE", "2", 0);  // docs/perf/2026-12-22-gpu-2x.md. shortcut: escala fija; hacerla elegible cuando haya opciones en el menú
     setenv("PS2X_GS_VARIANTS", "1", 0);  // shader por estado: +-1 nivel de color, pero la GPU deja de ser el limite

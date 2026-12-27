@@ -7,7 +7,7 @@ Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
 |---|---|
 | Cuándo se sale de la app, se apaga la pantalla o se corta la red; cuánto detuvo Android la app y la causa de cada corte online | |
 | Escena, motivo y señal del cierre; biblioteca, clase y posición de cada llamada; escala (x1, x2, x4) | Nombre propio o del rival, IP, códigos de partida |
-| Fps, peor cuadro, velocidad de la lógica y cortes de audio, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
+| Fps, peor cuadro, velocidad de cada segundo, cortes de audio y, en los segundos lentos, qué parte del juego se demoró, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
 | Temperatura, batería y estado térmico cada 30 s | Botones pulsados, capturas, líneas del registro |
 | Ping, esperas, directo o por el servidor, cortes; WiFi o datos | |
 | Chip gráfico, versión de su driver, si mezcla transparencias por el camino normal o el alterno, y el primer error que dio | |
@@ -31,4 +31,8 @@ el juego (`SDLThread`). `escala` y esos dos necesitan el `server/registros.py` n
 `apk` es la versión con la que se jugó, anotada al empezar la sesión; "anterior" si venía de una APK que no la anotaba (0.2 o antes).
 En la 0.2 y anteriores no valen `temp`, `bateria` ni `cargando` del Redmi: Android le dio a la app siempre 23,6 grados y 85 %. Desde la
 siguiente el nivel sale del medidor, y si el aviso no calza con él, la muestra va sin `temp`.
+Desde la 0.5, cada partido trae `vel` (% de la velocidad normal en cada segundo), `bajas` (los 40 segundos más lentos, bajo 90) y `normal` (el
+promedio de los segundos buenos, para comparar). Cómo leer una baja: `mhz` menor que en `normal` con `prim` y `draw` iguales es calor; `prim` o
+`draw` mayores es una escena pesada; `red` alto es esperar al rival; `gpu` alto, la GPU; `cola` alto, otra app usando el procesador; `ee`, `vu` o
+`gif` cerca de 100 dicen qué hilo no da más. `rep_vel` cerca de 100 es una repetición a su velocidad: la cámara lenta es del juego.
 Al volver a abrir, el registro anterior queda en `pes6.ant.log` y `partido.ant.log`.

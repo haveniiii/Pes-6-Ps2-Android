@@ -123,6 +123,21 @@ def test_causa_del_corte(run):
     assert registros.CAMPOS(got) == got
 
 
+SEG = "[seg] vel=%d ee=%d vu=40 gif=30 cola=2 red=0 gpu=5 mhz=%d max=2400 prim=9000 draw=300 rep=%d\n"
+
+
+def test_segundos_lentos(run):
+    log = "[pes6] escena 8/1/2\n" + SEG % (100, 60, 2400, 0) + SEG % (31, 99, 1100, 0) + SEG % (100, 70, 2200, 1) + "[seg] vel=1 haveniiii\n"
+    got = json.loads(run(log=log))
+    p = got["partidos"][0]
+    assert p["vel"] == [100, 31, 100] and (p["rep_s"], p["rep_vel"]) == (1, 100)
+    assert (p["normal"]["ee"], p["normal"]["mhz"]) == (65, 2300)
+    assert [(b["s"], b["vel"], b["mhz"], b["rep"]) for b in p["bajas"]] == [(1, 31, 1100, False)]
+    assert registros.CAMPOS(got) == got
+    many = json.loads(run(log="[pes6] escena 8/1/2\n" + "".join(SEG % (i, 9, 9, 0) for i in range(89, 0, -1))))["partidos"][0]
+    assert sorted(b["vel"] for b in many["bajas"]) == list(range(1, 41))
+
+
 def test_bateria_que_no_calza(run):
     """Un aviso de batería que contradice al medidor: vale el nivel del medidor y la temperatura no se anota."""
     lines = run(model="muestra")
@@ -185,7 +200,8 @@ def test_cortado_vacio_y_largo(run):
 
 def test_lo_mas_largo_cabe_en_el_servidor(run):
     window = "".join(x + "\n" for x in LOG.splitlines() if x.startswith(("[cuadros]", "[pes6] logica", "[net] turno")))
-    out = run(log=("[pes6] escena 8/1/2\n" + window * 210 + "[pes6] escena 5/0/0\n") * 20)
+    slow = SEG % (30, 99, 1100, 1)
+    out = run(log=("[pes6] escena 8/1/2\n" + SEG % (100, 60, 2400, 0) + slow * 1050 + window * 210 + "[pes6] escena 5/0/0\n") * 20)
     assert len(out) < registros.MAX_BODY
 
 
