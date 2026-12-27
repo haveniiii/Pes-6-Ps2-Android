@@ -30,6 +30,7 @@ final class Estilo {
         DisplayMetrics m = a.getResources().getDisplayMetrics();
         LinearLayout page = new LinearLayout(a);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setFitsSystemWindows(true);  // la barra de gestos tapaba la franja de ayuda
         page.setBackground(new BitmapDrawable(a.getResources(), LoadingView.fondo(Math.max(m.widthPixels, m.heightPixels), Math.min(m.widthPixels, m.heightPixels))));
 
         LinearLayout top = new LinearLayout(a);
