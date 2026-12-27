@@ -189,3 +189,12 @@ def test_https_y_sin_ip_en_el_registro(store, tmp_path, caplog, capfd):
     server.server_close()
     assert saved(store) == []
     assert "127.0.0.1" not in caplog.text + "".join(capfd.readouterr())
+
+
+def test_respuestas_por_tls(web, store):
+    server, connect = web
+    key = "1" * 32
+    assert ask(connect, "/v1/comentario", {"telefono": PHONE, "texto": "hola", "llave": key}) == 204
+    assert ask(connect, "/v1/respuestas", {"telefono": PHONE, "llave": key}) == 200
+    assert ask(connect, "/v1/respuestas", {"telefono": PHONE, "llave": "2" * 32}) == 403
+    assert ask(connect, "/v1/borrar", {"telefono": PHONE}) == 403 and ask(connect, "/v1/borrar", {"telefono": PHONE, "llave": key}) == 204

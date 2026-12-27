@@ -346,6 +346,8 @@ final class Registros {
         } catch (IOException e) { return ""; }
     }
 
+    static boolean conocido(Context c) { return prefs(c).contains("telefono"); }
+
     static synchronized String telefono(Context c) {
         String id = prefs(c).getString("telefono", null);
         if (id == null) prefs(c).edit().putString("telefono", id = azar(16)).commit();
@@ -389,9 +391,8 @@ final class Registros {
         vaciar(cola(c));
         String id = prefs(c).getString("telefono", null);
         if (id == null) return true;
-        byte[] body = ("{\"telefono\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8);
         try {
-            if (!Comentarios.borrar(c, () -> pedir(c, "/v1/borrar", body) == 204)) return false;
+            if (!Comentarios.borrar(c, () -> pedir(c, "/v1/borrar", Comentarios.conLlave(c, "{\"telefono\":\"" + id + "\"}")) == 204)) return false;
         } catch (IOException e) { return false; }
         // Lo medido hasta ahora tampoco se manda: las sesiones a medias parten de cero.
         File dir = c.getExternalFilesDir(null);

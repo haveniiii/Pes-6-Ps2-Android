@@ -3,21 +3,24 @@
 
   POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
   POST /v1/comentario {"telefono", "id", "texto", "apk", "marca", "modelo"}: texto libre, ver limpiar()  -> 204. Repetir un "id" no lo duplica
+  POST /v1/respuestas {"telefono", "llave"}: lo que ese teléfono comentó y lo que se le respondió -> 200, vacío si no hay respuestas, o 403
   POST /v1/acceso     {"clave", "telefono", "version"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, más el aviso si hay
                       una versión más nueva, o 404 si no se sabe
-  POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
+  POST /v1/borrar     {"telefono", "llave"}: borra todo lo que mandó ese teléfono     -> 204
 
 Privacidad (docs/registros.md): solo se guardan los campos de CAMPOS, números o textos de una lista cerrada; el resto se
 descarta aunque la app lo mande. No se guarda ni se anota la IP. La carpeta de cada teléfono es un resumen de su número al
 azar, que es también lo que permite borrar. Se borra solo a los 30 días y hay un tope de espacio.
 
-La app solo puede escribir: nada de lo guardado se puede leer desde aquí. El texto de un comentario nunca se interpreta: queda
+Lo único que se puede leer desde aquí es la conversación propia, y solo con la llave del teléfono: su número no basta, porque también
+va sin cifrar en el saludo al servidor de salas. Cada carpeta queda atada a la primera llave que llega. El texto de un comentario nunca se interpreta: queda
 en un JSON solo ASCII y se lee con comentarios.py.
 
     python3 registros.py --cert servidor.crt --key servidor.key [--dir DIR] [--port 27711]
 """
 import argparse
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -32,7 +35,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from acceso import ARCHIVO, Acceso
+from acceso import ARCHIVO, Acceso, leer
 
 DAYS, SWEEP_S = 30, 3600
 MAX_BODY, MAX_TOTAL, MAX_PER_PHONE, MIN_FREE = 384 << 10, 300 << 20, 300, 1 << 30
@@ -41,6 +44,7 @@ TIMEOUT_S, PER_MINUTE = 10, 30
 MAX_THREADS, PER_IP, MIN_SPEED = 24, 4, 16 << 10  # hilos (tope del servicio), conexiones por IP, bytes/s del cuerpo
 DAY_BYTES = 20 << 20  # por IP al día: nadie llena solo el espacio de todos
 TEXT_MAX, COMMENTS_PER_PHONE, COMMENTS_PER_IP, COMMENTS_MAX = 500, 10, 10, 5000  # los dos del medio, al día
+TALK, KEY = 20, "llave.json"  # mensajes que se le mandan a un teléfono; la huella de su llave, en su carpeta
 
 log = logging.getLogger("registros")
 
@@ -136,6 +140,35 @@ class Store:
         tmp.write_bytes(data)
         tmp.replace(path)
 
+    def key(self, folder, raw):
+        """Si puede entrar a esa carpeta. Las APK sin llave (0.3 y antes) entran mientras no haya llegado ninguna."""
+        key = text("[0-9a-f]{32}")(raw.get("llave"))
+        path = folder / KEY
+        if not path.exists():
+            if key and folder.is_dir():
+                self.write(path, json.dumps({"llave": hashlib.sha256(key.encode()).hexdigest()}).encode())
+            return True
+        return bool(key) and hmac.compare_digest(str(leer(path).get("llave")).encode(), hashlib.sha256(key.encode()).hexdigest().encode())
+
+    def talk(self, raw):
+        phone = raw.get("telefono") if isinstance(raw, dict) else None
+        if not text("[0-9a-f]{32}")(phone) or not text("[0-9a-f]{32}")(raw.get("llave")):
+            return 400
+        with self.lock:
+            folder = self.folder(phone)
+            if not self.key(folder, raw):
+                return 403
+            files = sorted((f.stat().st_mtime_ns, f) for f in folder.glob("[nr]-*.json"))
+            if not any(f.name[0] == "r" for _, f in files):
+                return 200, b""
+            lines = []
+            for _, f in files[-TALK:]:
+                r, ours = leer(f), f.name[0] == "r"
+                words = r.get("respuesta" if ours else "comentario")
+                if isinstance(words, str):
+                    lines.append("%s %s %s" % ("r" if ours else "c", f.stem[2:], words.replace("\n", "\u2028")))  # limpiar() no deja pasar U+2028
+        return 200, "\n".join(lines).encode()
+
     def comment(self, raw):
         phone, words = (raw.get("telefono"), raw.get("texto")) if isinstance(raw, dict) else (None, None)
         if not text("[0-9a-f]{32}")(phone) or not isinstance(words, str) or len(words) > 4 * TEXT_MAX:
@@ -149,6 +182,8 @@ class Store:
             folder, day = self.folder(phone), self.clock() - 86400
             name = raw.get("id") if text("[0-9a-f]{16}")(raw.get("id")) else secrets.token_hex(8)  # las APK de antes no lo mandan
             path = folder / ("n-%s.json" % name)
+            if not self.key(folder, raw):
+                return 403
             if path.exists():
                 return 204  # un reintento: ya había llegado
             if sum(f.stat().st_mtime > day for f in folder.glob("n-*.json")) >= COMMENTS_PER_PHONE:
@@ -156,6 +191,7 @@ class Store:
             if sum(1 for _ in self.root.glob("*/n-*.json")) >= COMMENTS_MAX or shutil.disk_usage(self.root).free < MIN_FREE:
                 return 507
             self.write(path, data)
+            self.key(folder, raw)  # la carpeta puede ser nueva
         return 204
 
     def forget(self, raw):
@@ -163,17 +199,19 @@ class Store:
         if not text("[0-9a-f]{32}")(phone):
             return 400
         with self.lock:
+            if not self.key(self.folder(phone), raw):
+                return 403
             shutil.rmtree(self.folder(phone), ignore_errors=True)
             return 500 if self.folder(phone).exists() else 204
 
     def sweep(self):
         with self.lock:
             for f, s in self.files():
-                if self.clock() - s.st_mtime > DAYS * 86400:
+                if f.name != KEY and self.clock() - s.st_mtime > DAYS * 86400:
                     f.unlink()
             for d in self.root.iterdir():
-                if d.is_dir() and not any(d.iterdir()):
-                    d.rmdir()
+                if d.is_dir() and all(f.name == KEY for f in d.iterdir()):  # la llave dura lo que dure lo demás
+                    shutil.rmtree(d)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -196,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         action = {"/v1/registro": self.server.store.save, "/v1/borrar": self.server.store.forget,
-                  "/v1/acceso": self.server.access, "/v1/comentario": self.server.store.comment}.get(self.path)
+                  "/v1/acceso": self.server.access, "/v1/comentario": self.server.store.comment,
+                  "/v1/respuestas": self.server.store.talk}.get(self.path)
         length = self.headers.get("Content-Length", "")
         if action is None:
             return self.answer(404)

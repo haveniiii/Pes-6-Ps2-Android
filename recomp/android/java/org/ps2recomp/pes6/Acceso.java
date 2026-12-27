@@ -68,6 +68,7 @@ final class Acceso {
         new Handler(Looper.getMainLooper()).postDelayed(decide, ESPERA_MS);
         new Thread(() -> {
             Novedad n = consultar(a.getApplicationContext(), clave);
+            Comentarios.esperar();
             a.runOnUiThread(() -> { nueva[0] = n; decide.run(); });
         }).start();
     }
