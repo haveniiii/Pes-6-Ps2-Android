@@ -1,0 +1,13 @@
+# Mod y ajustes
+
+- **Primera pantalla** (`Aviso.java`): interruptor "MOD PES6 2026" (solo si la APK trae el mod; viene activado) y botón AJUSTES.
+- **Ajustes** (`Ajustes.java`): resolución x1, x2 (la normal) y x4; relatos, apagado hasta que exista; y los créditos, con el texto exacto
+  que pide la licencia de PES6 HD Text.
+
+Se guardan en las preferencias "ajustes" y pasan al nativo como `PES6_MODS` y `PS2X_GS_SCALE` al abrir el juego; `env.txt` manda sobre ellos.
+Si el juego ya está abierto con otros ajustes, la app avisa y ofrece cerrarlo: el nativo los lee una sola vez.
+
+El mod se copia de la APK a `files/mod-incluido/` la primera vez que se juega con él, y otra vez solo si la APK trae otro. Desactivado, `PES6_MODS`
+apunta a una carpeta que no existe: el juego original y su partida normal no cambian. En una APK sin mod se sigue usando la carpeta `mods`.
+
+**x4 no está medido** en ningún teléfono, y la imagen final sigue en 1080 líneas (`PS2X_PRESENT_H`): falta ver si se nota y cuánto calienta.

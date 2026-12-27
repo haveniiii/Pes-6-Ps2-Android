@@ -25,7 +25,7 @@ import java.nio.channels.FileChannel;
 /**
  * Entrada de la app. La primera vez pide la copia del juego con un solo botón, revisa que sea la correcta y que haya espacio, y la
  * copia a la carpeta de la app; desde ahí abre directo. La app no trae el juego ni dice de dónde sacarlo; solo la APK PERSONAL, que no
- * se comparte, lo lleva dentro (Dentro.java) y lo prepara sola.
+ * se comparte, lo lleva dentro (Dentro.java), con el mod, y prepara los dos sola.
  */
 public class IsoActivity extends Activity {
 
@@ -41,6 +41,15 @@ public class IsoActivity extends Activity {
     private View button;
     private ProgressBar bar;
     private volatile boolean closed;
+    private Runnable atras;
+
+    /** A dónde lleva el botón atrás del teléfono; null: sale de la app. */
+    static void atras(Activity a, Runnable r) { if (a instanceof IsoActivity) ((IsoActivity) a).atras = r; }
+
+    @Override
+    public void onBackPressed() {
+        if (atras != null) atras.run(); else super.onBackPressed();
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -49,9 +58,10 @@ public class IsoActivity extends Activity {
     }
 
     private void empezar() {
+        atras = null;
         File dir = getExternalFilesDir(null);
         String[] isos = dir == null ? null : dir.list((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".iso"));
-        if (isos != null && isos.length > 0) { play(); return; }
+        if (isos != null && isos.length > 0) { jugar(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout box = Estilo.pagina(this, Idioma.t("PRIMER INICIO", "FIRST START"), "",
                 Idioma.t("Se hace una sola vez. Después, la app abre directo.", "You only do this once. After that, the app opens straight away."));
@@ -66,7 +76,7 @@ public class IsoActivity extends Activity {
         box.addView(bar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Estilo.dp(this, 16)));
         button = Estilo.boton(this, Idioma.t("ELEGIR MI COPIA", "CHOOSE MY COPY"), true, v -> elegir());
         box.addView(button);
-        if (Dentro.hay(getPackageCodePath())) preparar();
+        if (Dentro.hay(getPackageCodePath(), Dentro.ISO)) preparar();
     }
 
     private void preparar() {
@@ -135,7 +145,7 @@ public class IsoActivity extends Activity {
 
     private void copiar(Uri uri) {
         File dir = getExternalFilesDir(null), part = new File(dir, "pes6.part");  // sin .iso hasta estar completo
-        try (Dentro own = uri == null ? Dentro.abrir(getPackageCodePath()) : null;
+        try (Dentro own = uri == null ? Dentro.abrir(getPackageCodePath(), Dentro.ISO) : null;
              InputStream in = own != null ? own.in : getContentResolver().openInputStream(uri)) {
             if (in == null || dir == null) throw new Problema(Idioma.t("No se pudo abrir ese archivo.", "That file could not be opened."));
             Disco disc = own != null ? null : revisar(uri);
@@ -176,7 +186,7 @@ public class IsoActivity extends Activity {
             return;
         }
         if (!part.renameTo(new File(dir, "pes6.iso"))) { problema(Idioma.t("No se pudo guardar la copia.", "The copy could not be saved.")); return; }
-        runOnUiThread(() -> { if (!closed) play(); });
+        runOnUiThread(() -> { if (!closed) jugar(); });
     }
 
     private static String incompleto() {
@@ -201,6 +211,29 @@ public class IsoActivity extends Activity {
             text.setText(message);
             button.setVisibility(View.VISIBLE);
         });
+    }
+
+    private void jugar() { Ajustes.revisar(this, this::mod); }
+
+    /** El mod elegido se copia una vez, y de nuevo solo si la APK trae otro. */
+    private void mod() {
+        if (Ajustes.modListo(this)) { play(); return; }
+        LinearLayout box = Estilo.pagina(this, "PES6 2026", "", "");
+        box.addView(Estilo.bloque(this, "PES6 2026", Idioma.t("Preparando los equipos de 2026...", "Setting up the 2026 teams...")));
+        new Thread(() -> {
+            boolean ok = Ajustes.copiarMod(this);
+            runOnUiThread(() -> {
+                if (closed) return;
+                if (ok) { play(); return; }
+                LinearLayout again = Estilo.pagina(this, "PES6 2026", "", "");
+                again.addView(Estilo.bloque(this, "PES6 2026", Idioma.t("No se pudo preparar. Revisa que quede espacio en el teléfono.",
+                        "It could not be set up. Check that the phone has free space.")));
+                LinearLayout row = new LinearLayout(this);
+                row.addView(Estilo.boton(this, Idioma.t("REINTENTAR", "TRY AGAIN"), true, v -> mod()));
+                row.addView(Estilo.boton(this, Idioma.t("JUGAR EL ORIGINAL", "PLAY THE ORIGINAL"), false, v -> { Ajustes.sinMod(this); play(); }));
+                again.addView(row);
+            });
+        }).start();
     }
 
     private void play() {

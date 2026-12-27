@@ -42,23 +42,28 @@ final class Aviso {
     // ---------------------------------------------------------------- pantallas
 
     private void inicio() {
-        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 PARA ANDROID", "PES6 FOR ANDROID"), Dentro.hay(a.getPackageCodePath()) ? "PERSONAL" : Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), Acceso.clave(a) == null ? ""
+        IsoActivity.atras(a, null);
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 PARA ANDROID", "PES6 FOR ANDROID"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "PERSONAL" : Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión de prueba sigue activa.", "On start, it checks whether this test version is still active."));
         box.addView(Estilo.bloque(a, Idioma.t("ESTADO", "STATUS"), Idioma.t(
                 "Ya se puede jugar: partidos, copas, ligas y online. Aún puede haber tirones, cierres o detalles visuales.",
                 "It is playable: matches, cups, leagues and online. There may still be stutters, crashes or visual glitches.")));
         box.addView(Estilo.bloque(a, Idioma.t("OBJETIVO", "GOAL"), Idioma.t(
-                "Saber cómo funciona en distintos teléfonos. Juega como siempre y cuéntanos qué falla.",
+                "Probarlo en distintos teléfonos. Juega como siempre y dinos qué falla.",
                 "Learn how it runs on different phones. Play as usual and tell us what goes wrong.")));
+        View mod = Ajustes.interruptor(a);
+        if (mod != null) box.addView(mod);
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(Estilo.boton(a, Idioma.t("JUGAR", "PLAY"), true, v -> play.run()));
+        row.addView(Estilo.boton(a, Idioma.t("AJUSTES", "SETTINGS"), false, v -> Ajustes.mostrar(a, this::inicio)));
         row.addView(Estilo.boton(a, Idioma.t("ENVIAR COMENTARIO", "SEND FEEDBACK"), false, v -> comentario()));
         row.addView(github());
         box.addView(row);
     }
 
     private void comentario() {
+        IsoActivity.atras(a, this::inicio);
         LinearLayout box = Estilo.pagina(a, Idioma.t("ENVIAR COMENTARIO", "SEND FEEDBACK"), "", Idioma.t(
                 "Se envía con el modelo del teléfono y se borra a los 30 días.", "It is sent with the phone model and deleted after 30 days."));
         box.addView(Estilo.bloque(a, Idioma.t("SIN DATOS PERSONALES", "NO PERSONAL DATA"), Idioma.t(

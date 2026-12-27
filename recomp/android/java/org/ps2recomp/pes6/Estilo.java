@@ -12,6 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.function.IntConsumer;
+
 /**
  * Pantallas propias (aviso, comentarios, primer inicio, interruptor) con el aire de los menús de PES6, como LoadingView: fondo dorado,
  * barras de metal y selección amarilla. Todo dibujado aquí; no usa imágenes ni letras del juego.
@@ -21,7 +23,11 @@ final class Estilo {
     static final int GOLD = 0xFFE3BC2C, INK = 0xFF2A2320, WHITE = 0xFFFFFFFF;
     private static final Typeface FONT = Typeface.create("sans-serif-condensed", Typeface.BOLD);
 
+    private static final String AYUDA = "ayuda";
+
     private Estilo() {}
+
+    static void ayuda(Activity a, String s) { ((TextView) a.getWindow().getDecorView().findViewWithTag(AYUDA)).setText(s); }
 
     static int dp(Activity a, float v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
 
@@ -56,6 +62,7 @@ final class Estilo {
         page.addView(linea(a), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 2)));
         TextView bottom = texto(a, help, 14, INK, true);
         bottom.setGravity(Gravity.CENTER);
+        bottom.setTag(AYUDA);
         bottom.setBackground(degradado(0xFFDADCDC, 0xFF9DA1A2));
         page.addView(bottom, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 30)));
         a.setContentView(page);
@@ -110,9 +117,52 @@ final class Estilo {
         TextView t = texto(a, s, 18, INK, true);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(a, 48));
-        t.setPadding(dp(a, 24), 0, dp(a, 24), 0);
-        t.setBackground(main ? barra(a, 0xFFF3D860, 0xFFC79A14) : barra(a, 0xFFE9EAE8, 0xFFA9ADAE));
+        int side = dp(a, a.getResources().getConfiguration().screenWidthDp < 700 ? 14 : 24);
+        t.setPadding(side, 0, side, 0);
+        t.setBackground(fondoBoton(a, main));
         return tocable(a, t, click);
+    }
+
+    private static GradientDrawable fondoBoton(Activity a, boolean main) { return main ? barra(a, 0xFFF3D860, 0xFFC79A14) : barra(a, 0xFFE9EAE8, 0xFFA9ADAE); }
+
+    /** Fila: título azul a la izquierda y lo demás sobre plateado, como en las opciones del juego. */
+    static LinearLayout fila(Activity a, String title, int titleDp) {
+        LinearLayout row = new LinearLayout(a);
+        row.setBackground(barra(a, 0xFFF2F2EE, 0xFFC4C6C6));
+        row.setPadding(dp(a, 2), dp(a, 2), dp(a, 2), dp(a, 2));
+        TextView head = texto(a, title, 17, WHITE, true);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(a, 14), 0, dp(a, 8), 0);
+        head.setBackground(degradado(0xFF5C86C4, 0xFF24427C));
+        row.addView(head, new LinearLayout.LayoutParams(dp(a, titleDp), LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        p.bottomMargin = dp(a, 10);
+        row.setLayoutParams(p);
+        return row;
+    }
+
+    /** Fila para elegir una opción. pick null: se ve apagada, salvo la marcada, y no responde. */
+    static View opciones(Activity a, String title, String[] names, int chosen, IntConsumer pick) {
+        LinearLayout row = fila(a, title, 150), all = new LinearLayout(a);
+        all.setPadding(dp(a, 4), dp(a, 5), dp(a, 4), dp(a, 5));
+        for (int i = 0; i < names.length; i++) {
+            int me = i;
+            View v = boton(a, names[i], i == chosen, pick == null ? null : x -> {
+                for (int k = 0; k < all.getChildCount(); k++) {
+                    all.getChildAt(k).setBackground(fondoBoton(a, k == me));
+                    all.getChildAt(k).setSelected(k == me);
+                }
+                pick.accept(me);
+            });
+            v.setPadding(0, 0, 0, 0);
+            v.setSelected(i == chosen);
+            if (pick == null) { v.setClickable(false); v.setFocusable(false); v.setEnabled(false); if (i != chosen) v.setAlpha(.45f); }
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            p.setMargins(dp(a, 4), 0, dp(a, 4), 0);
+            all.addView(v, p);
+        }
+        row.addView(all, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        return row;
     }
 
     static View tocable(Activity a, View v, View.OnClickListener click) {

@@ -75,6 +75,7 @@ public class Pes6Activity extends SDLActivity {
         Registros.abrir(this, this instanceof MatchActivity ? "partido" : "pes6");  // antes de que el nativo vacíe el registro
         try { Os.setenv("PES6_LANG", Idioma.t("es", "en"), true); } catch (ErrnoException e) { Log.e(TAG, "PES6_LANG", e); }
         Acceso.preparar(this);
+        Ajustes.aplicar(this);  // antes de cargar la biblioteca: el nativo lee estas variables una sola vez
         super.onCreate(savedInstanceState);
         if (!(this instanceof MatchActivity) && Acceso.inhabilitada(this)) {  // abierta sin pasar por IsoActivity
             startActivity(new Intent(this, IsoActivity.class));

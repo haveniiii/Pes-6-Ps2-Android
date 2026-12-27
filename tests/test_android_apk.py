@@ -41,6 +41,10 @@ def repo(tmp_path):
         p = subprocess.run(["bash", r / "tools/android_apk.sh", *args], capture_output=True, text=True,
                            env={**e, "PATH": "%s:%s" % (tmp_path / "bin", e["PATH"]), "PES6_ANDROID_SDK": str(sdk), **env})
         return p.returncode, p.stdout + p.stderr
+    with zipfile.ZipFile(tmp_path / "mi iso/mod.zip", "w") as z:
+        z.writestr("mod.txt", "nombre=x")
+        z.writestr("partida.bin", "PES6MOD1")
+    run.mod = str(tmp_path / "mi iso/mod.zip")
     run.out, run.build, run.iso = r / "build-android/apk", r / "build-android", str(tmp_path / "mi iso/juego.iso")
     return run
 
@@ -57,13 +61,16 @@ def test_grupo_sin_iso(repo):
     assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/github.png" in names(apk)
     assert 'label="PES6"' in zipfile.ZipFile(apk).read("m.xml").decode()
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_ISO=repo.iso)
-    assert code != 0 and "solo va en la APK --personal" in out
+    assert code != 0 and "solo van en la APK --personal" in out
+    code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_MOD=repo.mod)
+    assert code != 0 and "solo van en la APK --personal" in out
 
 
-def test_iso_colada_en_los_assets(repo):
+@pytest.mark.parametrize("colado", ["registros.ISO", "registros.zip"])
+def test_disco_o_mod_colado_en_los_assets(repo, colado):
     (repo.build.parent / "recomp/android/assets").mkdir(exist_ok=True)
     (repo.build.parent / "recomp/android/assets/registros.crt").write_text("x")
-    (repo.build.parent / "recomp/android/assets/registros.ISO").write_text("x")
+    (repo.build.parent / "recomp/android/assets" / colado).write_text("x")
     code, out = repo()
     assert code != 0 and "se comparte" in out and not list(repo.out.glob("*.apk"))
 
@@ -84,5 +91,14 @@ def test_personal(repo):
     assert z.read("assets/pes6.iso") == b"disco" * 1000 and z.getinfo("assets/pes6.iso").compress_type == zipfile.ZIP_STORED
     assert z.read("assets/clave.txt") == b"b" * 32 and 'label="PES6 PERSONAL"' in z.read("m.xml").decode()
     assert [p.name for p in repo.out.glob("*.apk")] == ["pes6-PERSONAL.apk"]
+    assert not any(n.endswith(".zip") for n in z.namelist()) and "no lleva el mod" in out
+    assert "ruta del .zip" in repo("--personal", PES6_ISO=repo.iso, PES6_MOD=repo.iso)[1]
+    code, out = repo("--personal", PES6_ISO=repo.iso, PES6_MOD=repo.mod)
+    assert code == 0, out
+    z = zipfile.ZipFile(repo.out / "pes6-PERSONAL.apk")
+    assert z.read("assets/pes6-2026.zip") == Path(repo.mod).read_bytes() and z.read("assets/pes6.iso") == b"disco" * 1000
+    icon = "mipmap-xxxhdpi/icono_fondo.png"
+    assert (repo.out / "stage/res" / icon).read_bytes() == (ROOT / "recomp/android/res-2026" / icon).read_bytes()
     code, out = repo()  # la siguiente APK normal no hereda la ISO
     assert code == 0 and not any(n.endswith(".iso") for n in names(repo.out / "pes6.apk"))
+    assert not any(n.endswith(".zip") for n in names(repo.out / "pes6.apk"))
