@@ -49,5 +49,9 @@
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
             android:exported="false" />
+        <!-- Envía los comentarios que quedaron sin internet (Comentarios.java); solo lo llama Android. -->
+        <service android:name="org.ps2recomp.pes6.Comentarios"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
     </application>
 </manifest>

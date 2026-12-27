@@ -59,7 +59,8 @@ final class Registros {
     private static Handler worker;  // un solo hilo, de baja prioridad
     // Solo del hilo worker:
     private static long opened, offset;
-    private static boolean running, inMatch, ended;
+    private static boolean running, ended;
+    private static volatile boolean inMatch;
     private static String base, session;
     private static Tick tick;
 
@@ -72,7 +73,7 @@ final class Registros {
     static boolean permitido(Context c) { return prefs(c).getBoolean("permiso", false); }
 
     /** Una APK compilada sin el certificado del servidor no pregunta ni registra. */
-    private static boolean disponible(Context c) {
+    static boolean disponible(Context c) {
         try (InputStream in = c.getAssets().open("registros.crt")) { return true; } catch (IOException e) { return false; }
     }
 
@@ -248,6 +249,8 @@ final class Registros {
         }
     }
 
+    static boolean enPartido(Context c) { return inMatch || partidoAbierto(c); }
+
     private static boolean partidoAbierto(Context c) {
         ActivityManager m = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
         java.util.List<ActivityManager.RunningAppProcessInfo> all = m.getRunningAppProcesses();
@@ -319,7 +322,7 @@ final class Registros {
         }
     }
 
-    private static String version(Context c) {
+    static String version(Context c) {
         try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(c.getAssets().open("version.txt"), StandardCharsets.UTF_8))) {
             return Resumen.limpio(r.readLine(), 60).replaceAll("[ ()]", "");
         } catch (IOException e) { return ""; }
@@ -331,7 +334,7 @@ final class Registros {
         return id;
     }
 
-    private static String azar(int bytes) {
+    static String azar(int bytes) {
         byte[] b = new byte[bytes];
         new SecureRandom().nextBytes(b);
         StringBuilder s = new StringBuilder();
@@ -364,23 +367,13 @@ final class Registros {
         }
     }
 
-    /** Un comentario escrito en Aviso: el código del servidor, o 0 sin conexión. Va aparte del permiso de los registros: lo manda la persona. */
-    static int comentar(Context c, String words) {
-        StringBuilder out = new StringBuilder("{\"v\":1");
-        Resumen.campo(out, "telefono", telefono(c));
-        Resumen.campo(out, "apk", version(c));
-        Resumen.campo(out, "marca", Resumen.limpio(Build.MANUFACTURER, 40));
-        Resumen.campo(out, "modelo", Resumen.limpio(Build.MODEL, 40));
-        out.append(",\"texto\":").append(Resumen.json(words)).append('}');
-        try { return pedir(c, "/v1/comentario", out.toString().getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { return 0; }
-    }
-
     private static boolean borrar(Context c) {
         vaciar(cola(c));
         String id = prefs(c).getString("telefono", null);
         if (id == null) return true;
+        byte[] body = ("{\"telefono\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8);
         try {
-            if (pedir(c, "/v1/borrar", ("{\"telefono\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8)) != 204) return false;
+            if (!Comentarios.borrar(c, () -> pedir(c, "/v1/borrar", body) == 204)) return false;
         } catch (IOException e) { return false; }
         // Lo medido hasta ahora tampoco se manda: las sesiones a medias parten de cero.
         File dir = c.getExternalFilesDir(null);

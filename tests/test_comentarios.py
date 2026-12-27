@@ -80,6 +80,18 @@ def test_limites(store, monkeypatch):
     server.server_close()
 
 
+def test_un_reintento_no_duplica(store):
+    a, b = "0123456789abcdef", "f" * 16
+    assert [send(store, "hola", id=a), send(store, "hola", id=a), send(store, "hola", id=b), send(store, "hola", OTHER, id=a)] == [204] * 4
+    assert len(files(store)) == 3
+    assert [send(store, "x") for _ in range(r.COMMENTS_PER_PHONE)][-1] == 429
+    assert send(store, "hola", id=a) == 204  # ya llegó: con el tope lleno, el teléfono igual deja de insistir
+    n = len(files(store))
+    for bad in ("../../x", "A" * 16, 5, None, ["a"], a + "\n"):  # se ignora y se le pone uno
+        assert send(store, "hola", "c" * 32, id=bad) == 204
+    assert len(files(store)) == n + 6 and all(f.parent.parent == store.root for f in files(store))
+
+
 def test_no_se_pueden_leer_y_se_borran(store):
     send(store, "mío")
     send(store, "ajeno", OTHER)
