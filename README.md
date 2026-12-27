@@ -25,6 +25,7 @@
 - **PES 2026:** updated squads, faces and kits built in. One switch in the start menu goes back to the original game.
 - **Sharp picture:** renders at twice the PS2 resolution by default, with x1 and x4 in the settings.
 - **Made for a phone:** touch controls you can move and resize, widescreen, HD text and a clean match HUD.
+- **Controllers:** touch controls hide when a controller connects and come back when it disconnects.
 - **Online:** public rooms or a private code, with matches played directly between phones when the network allows it.
   You only see players with the same choice of squads, so both phones load the same match.
 - **Spanish and English** app menus, chosen from the phone's language.
