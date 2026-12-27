@@ -49,7 +49,7 @@ public class Pes6Activity extends SDLActivity {
 
     private static final String TAG = "Pes6Flow";
 
-    // [0]=held, [1]=sticks, [2]=dedos, [3]=activo, [4]=lit, [5]=stick visible, [6..9]=ox,oy,dx,dy, [10]=haptic, [11]=sprint, [12]=menu (cruceta), 2 en un video
+    // [0]=held, [1]=sticks, [2]=dedos, [3]=activo, [4]=lit, [5]=stick visible, [6..9]=ox,oy,dx,dy, [10]=haptic, [11]=sprint, [12]=menu (cruceta), 2 en un video, [13]=escondidos por un mando
     private static native int[] nativeTouch();
     /** Leyendas FLOW de la situacion actual (kFlowLabel): [sq, cross, cir, tri, L1, R1, L2, R2]; null = simbolo, "" = escondido. */
     private static native String[] nativeFlowLabels();
@@ -178,7 +178,7 @@ public class Pes6Activity extends SDLActivity {
         private boolean fontTried = false;
 
         private int lit = 0, natCtx = 0;
-        private boolean stickOn = false, sprint = false, menu = false, video = false;
+        private boolean stickOn = false, sprint = false, menu = false, video = false, escondido = false;
         private float stOx = 0.20f, stOy = 0.62f, stDx = 0f, stDy = 0f;
         private final float[] col = {1f, 1f, 1f};
         private boolean nativas = true;
@@ -209,7 +209,7 @@ public class Pes6Activity extends SDLActivity {
                 for (int i = 0; i < 8; i++) if (now - changed[i] < FADE_MS) fading = now;
                 // Solo si cambio lo que se dibuja: redibujar siempre costaba ~20 % de un nucleo grande.
                 final Object[] v = {natCtx, nat, fmask, lit, stickOn, sprint, stOx, stOy, stDx, stDy,
-                                    col[0], col[1], col[2], fading, editing, sel, menu, video};
+                                    col[0], col[1], col[2], fading, editing, sel, menu, video, escondido};
                 if (!java.util.Arrays.deepEquals(v, dibujado)) {
                     dibujado = v;
                     pintar();
@@ -270,12 +270,13 @@ public class Pes6Activity extends SDLActivity {
                 fmask = nativeFlowMasks();
                 natCtx = nativeFlowCtx();
                 int[] t = nativeTouch();
-                if (t != null && t.length >= 13) {
+                if (t != null && t.length >= 14) {
                     lit = t[4];
                     stickOn = t[5] != 0;
                     sprint = t[11] != 0 || (lit & 0x10000) != 0;   // g_sprinting || LIT_DASH
                     menu = t[12] != 0;
                     video = t[12] == 2;
+                    escondido = t[13] != 0;
                     stOx = Float.intBitsToFloat(t[6]);
                     stOy = Float.intBitsToFloat(t[7]);
                     stDx = Float.intBitsToFloat(t[8]);
@@ -405,9 +406,9 @@ public class Pes6Activity extends SDLActivity {
             if (!editing) {   // fuera del editor solo se toma la rueda; lo demas baja a SDL
                 final float dx = e.getX() - gearX(), dy = e.getY() - gearY();
                 final boolean gear = dx * dx + dy * dy < 1.8f * gearR() * 1.8f * gearR();
-                if (a == MotionEvent.ACTION_DOWN) return gear && !video;
+                if (a == MotionEvent.ACTION_DOWN) return gear && !video && !escondido;
                 // al soltar: bajar el panel del telefono desde ahi abria el editor en pleno partido
-                if (a == MotionEvent.ACTION_UP && gear && !video) {
+                if (a == MotionEvent.ACTION_UP && gear && !video && !escondido) {
                     editing = true;
                     sel = -1;
                     buzz(40);
@@ -489,7 +490,7 @@ public class Pes6Activity extends SDLActivity {
 
         private void dibujar(Canvas canvas) {
             final float w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0 || (video && !editing)) return;   // en un video, un toque donde sea lo salta
+            if (w <= 0 || h <= 0 || ((video || escondido) && !editing)) return;   // en un video, un toque donde sea lo salta
             if (!fontTried) {
                 fontTried = true;
                 font = buildFont();

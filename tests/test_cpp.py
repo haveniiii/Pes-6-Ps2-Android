@@ -60,6 +60,13 @@ class CppTest(unittest.TestCase):
     def test_pad_card(self):
         self._run("test_pad_card.cpp")
 
+    def test_touch_pad(self):
+        sdl = "/opt/homebrew"
+        if not os.path.exists(sdl + "/include/SDL3/SDL.h"):
+            self.skipTest("sin SDL3")
+        self._run("test_touch_pad.cpp", std="gnu++20", libs=("-DPS2X_HAS_VULKAN=1", "-Wno-error", "-I" + os.path.join(ROOT, "third_party/PS2Recomp/ps2xRuntime/src/lib"),
+                  "-I" + sdl + "/include", "-L" + sdl + "/lib", "-lSDL3"))
+
     def test_disc_id(self):
         self._run("test_disc_id.cpp")
 

@@ -36,7 +36,10 @@ que se clasifican por posición y nunca por índice.
 - **L1, L2, R1 y R2** son botones propios, dispuestos como en el DualShock. En el partido muestran su función según la
   pantalla *Button Configuration* del juego, tipo 1: L1 cambio de cursor, R1 correr, L2 estrategia, R2 controles especiales.
 - En los menús hay cruceta y un rombo compacto. El contenido les deja 150 puntos libres por lado (`g_edge`).
-- Con un mando conectado los menús usan todo el ancho; L2 y R2 son los gatillos.
+- Con un mando conectado los controles táctiles no se dibujan ni responden y los menús usan todo el ancho; L2 y R2 son los gatillos. Al
+  desconectarlo vuelven solos (Android tarda hasta 3 s en avisar). Todo lo táctil se suelta en el cambio (`touchReset`).
+- Cuenta como mando si tiene palanca, X y círculo (`realPad`): algunos teléfonos anuncian así el lector de huellas. Si uno de esos pasa el
+  filtro, tocar la pantalla trae los controles mientras ese mando no se haya usado.
 - SELECT, ajustes y START van arriba a la derecha.
 - La rueda de ajustes abre el editor de posiciones; se guardan en `layout.txt`.
 
