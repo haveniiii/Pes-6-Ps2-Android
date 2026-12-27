@@ -485,7 +485,8 @@ void placeObject(uint8_t *ram, const Object &o, uint32_t to, const Box &next) {
         const float dx = mainMenu ? menuColumn : shiftOf(where, align);
         if (g_dump) std::fprintf(g_dump, "@ %s arg=%06x x[%.0f,%.0f] y[%.0f,%.0f] dx=%.0f al=%d\n", kindOf(o.fn), o.arg, g.x0, g.x1, g.y0, g.y1, dx, align);
         for (; i < j; ++i) shiftStrip(ram, *order[i], dx);
-        if (!text && !mainMenu && w >= 90.0f && h >= 26.0f) g_panels.push_back({g, dx, false});
+        const bool strip = w >= 300.0f && h >= 18.0f && std::fabs(g.x0 + g.x1 - 512.0f) < 3.0f;  // una sola fila centrada: el goleador del resultado
+        if (!text && !mainMenu && w >= 90.0f && (h >= 26.0f || strip)) g_panels.push_back({g, dx, false});
     }
 }
 
