@@ -120,7 +120,7 @@ def main():
     out = args.carpeta
     out.mkdir(parents=True, exist_ok=True)
     before = sh(f"cat {FILES}/env.previo")
-    if "PS2X_GS_SCALE" not in before:
+    if "PS2X_PRESENT_H" not in before:
         sys.exit("falta env.previo: no sabría cómo dejar el teléfono")
     if not args.seguir:
         _, battery, level, _ = heat()
