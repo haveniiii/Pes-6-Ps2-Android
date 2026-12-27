@@ -42,7 +42,10 @@ public class Main {
 }
 """
 
-LOG = """[gs] Vulkan renderer, scale 2
+LOG = """[gpu] Mali-G52 MC2 vulkan=1.1.177 driver=134217728 mezcla=alterna
+[vk] vkCreateGraphicsPipelines: -3
+[vk] vkQueueSubmit: -4
+[gs] Vulkan renderer, scale 2
 [pes6] extrayendo "/storage/emulated/0/Android/data/x/files/haveniiii.iso" -> "/x"
 [online] codigo K7M4Q2
 [net] mando 1, espero al rival
@@ -103,7 +106,7 @@ def run(tmp_path_factory):
 def test_resumen(run):
     got = json.loads(run())
     assert got == {
-        "v": 1, "modelo": "Redmi 12", "vulkan": True, "escala": 2, "escena": [5, 0, 0], "ultimos_fps": [30.0, 59.5, 60.0],
+        "v": 1, "modelo": "Redmi 12", "vulkan": True, "gpu": "Mali-G52 MC2", "driver": 134217728, "mezcla": "alterna", "gpu_error": -3, "escala": 2, "escena": [5, 0, 0], "ultimos_fps": [30.0, 59.5, 60.0],
         "partidos": [{"perf": 1, "audio": 2, "fps": [59.5], "peor_ms": [33], "logica": [59.9]}],
         "red": [{"turno": 599, "ping": 31.5, "esperas": 4, "media": 0.1, "peor": 12.0, "directo": True, "separado": False},
                 {"turno": 1199, "ping": 310.0, "esperas": 40, "media": 1.25, "peor": 99.0, "directo": False, "separado": True}],

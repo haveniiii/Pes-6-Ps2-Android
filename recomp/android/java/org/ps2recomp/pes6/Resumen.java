@@ -20,6 +20,8 @@ final class Resumen {
     private static final int MAX_PARTIDOS = 20, MAX_VENTANAS = 720, MAX_RED = 400, MAX_EQUIPO = 400, ULTIMOS = 24;
     private static final String N = "(\\d{1,10}(?:\\.\\d{1,3})?)";
     private static final Pattern ESCALA = Pattern.compile("\\[gs\\] Vulkan renderer, scale ([1-8])\\b");
+    private static final Pattern GPU = Pattern.compile("\\[gpu\\] (.{1,60}) vulkan=[\\d.]+ driver=(\\d{1,10}) mezcla=(doble|alterna)$");
+    private static final Pattern GPU_ERROR = Pattern.compile("\\[vk\\] vk[A-Za-z]{1,40}: (-\\d{1,10})$");
     static final Pattern ESCENA = Pattern.compile("\\[pes6\\] escena (\\d{1,10})/(\\d{1,10})/(\\d{1,10})");
     private static final Pattern LOGICA = Pattern.compile("\\[pes6\\] logica/s=" + N);
     private static final Pattern CUADROS = Pattern.compile("\\[cuadros\\] dibujados/s=" + N + ".*peor=" + N + "ms");
@@ -62,7 +64,7 @@ final class Resumen {
         List<Partido> partidos = new ArrayList<>();
         List<String> red = new ArrayList<>(), ultimos = new ArrayList<>();
         Partido actual = null;
-        String escena = null, fin = null, corte = null, escala = null;
+        String escena = null, fin = null, corte = null, escala = null, gpu = null, driver = null, mezcla = null, gpuError = null;
         boolean vulkan = true;
         for (String s; (s = log.readLine()) != null; ) {
             if (s.indexOf('[') < 0) continue;
@@ -97,10 +99,20 @@ final class Resumen {
                 } else if ((m = CORTE.matcher(s)).find()) corte = numero(m.group(1));
             } else if (s.contains("[online]")) {
                 if ((m = FIN.matcher(s)).find()) fin = m.group(1);
+            } else if (s.contains("[gpu]")) {
+                if ((m = GPU.matcher(s)).find()) { gpu = limpio(m.group(1), 40); driver = numero(m.group(2)); mezcla = m.group(3); }
+            } else if (s.contains("[vk]")) {
+                if (gpuError == null && (m = GPU_ERROR.matcher(s)).find()) gpuError = m.group(1);  // el primero: los demás vienen de él
             } else if (s.contains("[gs] Vulkan no disponible")) vulkan = false;
             else if ((m = ESCALA.matcher(s)).find()) escala = m.group(1);
         }
         out.append(",\"vulkan\":").append(vulkan);
+        if (gpu != null) {
+            campo(out, "gpu", gpu);
+            out.append(",\"driver\":").append(driver);
+            campo(out, "mezcla", mezcla);
+        }
+        if (gpuError != null) out.append(",\"gpu_error\":").append(Long.parseLong(gpuError));
         if (escala != null) out.append(",\"escala\":").append(escala);
         if (escena != null) out.append(",\"escena\":").append(escena);
         lista(out, "ultimos_fps", ultimos);

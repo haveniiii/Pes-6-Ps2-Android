@@ -9,6 +9,7 @@ Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
 | Fps, peor cuadro, velocidad de la lógica y cortes de audio, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
 | Temperatura, batería y estado térmico cada 30 s | Botones pulsados, capturas, líneas del registro |
 | Ping, esperas, directo o por el servidor, cortes; WiFi o datos | |
+| Chip gráfico, versión de su driver, si mezcla transparencias por el camino normal o el alterno, y el primer error que dio | |
 | Marca y modelo, versión de Android, versión de la APK, un número al azar por teléfono | |
 
 - **Cuándo:** al salir de un partido y al abrir la app (lo que quedó de la vez anterior, también si se cayó). Nunca durante un partido.
