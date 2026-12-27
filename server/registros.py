@@ -2,7 +2,7 @@
 """Recibe los registros de errores, rendimiento y red de la app de PES6 PS2. Servicio aparte del de salas y del de PSP.
 
   POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
-  POST /v1/comentario {"telefono", "texto", "apk", "modelo"}: texto libre, ver limpiar()  -> 204
+  POST /v1/comentario {"telefono", "id", "texto", "apk", "marca", "modelo"}: texto libre, ver limpiar()  -> 204. Repetir un "id" no lo duplica
   POST /v1/acceso     {"clave", "telefono"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, o 404 si no se sabe
   POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
 
@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import ssl
 import threading
 import time
@@ -34,7 +35,9 @@ from acceso import ARCHIVO, Acceso
 
 DAYS, SWEEP_S = 30, 3600
 MAX_BODY, MAX_TOTAL, MAX_PER_PHONE, MIN_FREE = 384 << 10, 300 << 20, 300, 1 << 30
-MAX_THREADS, TIMEOUT_S, PER_MINUTE = 8, 10, 30
+TIMEOUT_S, PER_MINUTE = 10, 30
+# Un cliente lento a propósito: cada conexión tiene un plazo en total, no solo por lectura, y cada IP unas pocas a la vez.
+MAX_THREADS, PER_IP, MIN_SPEED = 24, 4, 16 << 10  # hilos (tope del servicio), conexiones por IP, bytes/s del cuerpo
 DAY_BYTES = 20 << 20  # por IP al día: nadie llena solo el espacio de todos
 TEXT_MAX, COMMENTS_PER_PHONE, COMMENTS_PER_IP, COMMENTS_MAX = 500, 10, 10, 5000  # los dos del medio, al día
 
@@ -140,11 +143,15 @@ class Store:
         data = json.dumps({"comentario": words, **extra}, ensure_ascii=True, separators=(",", ":")).encode()
         with self.lock:
             folder, day = self.folder(phone), self.clock() - 86400
+            name = raw.get("id") if text("[0-9a-f]{16}")(raw.get("id")) else secrets.token_hex(8)  # las APK de antes no lo mandan
+            path = folder / ("n-%s.json" % name)
+            if path.exists():
+                return 204  # un reintento: ya había llegado
             if sum(f.stat().st_mtime > day for f in folder.glob("n-*.json")) >= COMMENTS_PER_PHONE:
                 return 429
             if sum(1 for _ in self.root.glob("*/n-*.json")) >= COMMENTS_MAX or shutil.disk_usage(self.root).free < MIN_FREE:
                 return 507
-            self.write(folder / ("n-%s.json" % secrets.token_hex(8)), data)
+            self.write(path, data)
         return 204
 
     def forget(self, raw):
@@ -193,11 +200,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(413)
         if not self.server.allow(self.client_address[0], int(length), self.path == "/v1/comentario"):
             return self.answer(429)
-        try:
-            raw = json.loads(self.rfile.read(int(length)))
-        except (ValueError, RecursionError):
+        self.server.extend(self.request, TIMEOUT_S + int(length) / MIN_SPEED)
+        body = self.rfile.read(int(length))
+        if len(body) < int(length):
             return self.answer(400)
-        result = action(raw)
+        with self.server.work:  # de a uno: lo leído ocupa mucha más memoria que el cuerpo
+            try:
+                result = action(json.loads(body))
+            except (ValueError, RecursionError):
+                result = 400
         self.answer(*result if isinstance(result, tuple) else (result,))
 
     def log_message(self, *_):  # la de fábrica anota la IP
@@ -210,10 +221,12 @@ class Server(ThreadingHTTPServer):
     def __init__(self, addr, store, acceso=None):
         super().__init__(addr, Handler)
         self.acceso = acceso or Acceso()
-        self.store, self.slots = store, threading.BoundedSemaphore(MAX_THREADS)
+        self.store = store
         self.minute, self.seen = 0, {}  # pedidos por IP en este minuto; solo en memoria
         self.day, self.used = 0, {}     # IP -> [bytes, comentarios] de hoy; solo en memoria
         self.seen_lock = threading.Lock()
+        self.work = threading.Lock()
+        self.open, self.open_lock = {}, threading.Lock()  # conexión -> [IP, plazo]; solo en memoria
 
     def access(self, raw):
         clave, phone = (raw.get("clave"), raw.get("telefono")) if isinstance(raw, dict) else (None, None)
@@ -238,20 +251,42 @@ class Server(ThreadingHTTPServer):
             used[1] += comment
             return used[0] <= DAY_BYTES and used[1] <= COMMENTS_PER_IP
 
+    def extend(self, request, seconds):
+        with self.open_lock:
+            if request in self.open:
+                self.open[request][1] = time.monotonic() + seconds
+
+    def service_actions(self):
+        """La llama serve_forever, al menos dos veces por segundo: corta las conexiones pasadas de plazo."""
+        now = time.monotonic()
+        with self.open_lock:
+            for request, (_, limit) in self.open.items():
+                if now > limit:
+                    try:
+                        socket.socket.shutdown(request, socket.SHUT_RDWR)  # sin pasar por TLS, que está en uso en su hilo
+                    except OSError:
+                        pass
+
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
-            return self.shutdown_request(request)
+        with self.open_lock:
+            if len(self.open) >= MAX_THREADS or sum(ip == client_address[0] for ip, _ in self.open.values()) >= PER_IP:
+                return self.shutdown_request(request)
+            self.open[request] = [client_address[0], time.monotonic() + TIMEOUT_S]
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.slots.release()
+            self.release(request)
             raise
+
+    def release(self, request):
+        with self.open_lock:
+            self.open.pop(request, None)
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self.slots.release()
+            self.release(request)
 
     def handle_error(self, request, client_address):  # sin la IP
         import sys

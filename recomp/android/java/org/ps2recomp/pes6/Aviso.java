@@ -27,7 +27,6 @@ final class Aviso {
     private final Activity a;
     private final Runnable play;
     private String draft = "";
-    private boolean sending;
 
     private Aviso(Activity a, Runnable play) { this.a = a; this.play = play; }
 
@@ -68,9 +67,12 @@ final class Aviso {
     private void comentario() {
         IsoActivity.atras(a, this::inicio);
         LinearLayout box = Estilo.pagina(a, Idioma.t("Enviar comentario", "Send feedback"), "", Idioma.t(
-                "Se envía con el modelo del teléfono y se borra a los 30 días.", "It is sent with the phone model and deleted after 30 days."));
-        box.addView(Estilo.bloque(a, Idioma.t("Sin datos personales", "No personal data"), Idioma.t(
-                "No escribas nombres, teléfonos, correos ni claves.", "Do not include names, phone numbers, emails or passwords.")));
+                "Sin internet, el comentario queda guardado y se envía solo después.", "Without internet, your feedback is saved and sent later."));
+        box.addView(Estilo.bloque(a, Idioma.t("Qué se guarda", "What is stored"), Idioma.t(
+                "Por 30 días: tu texto, la fecha, la marca y el modelo del teléfono, la versión de la app y un número al azar que identifica "
+                + "este teléfono. No se guarda tu IP. No escribas nombres, teléfonos, correos ni claves.",
+                "For 30 days: your text, the date, the phone brand and model, the app version and a random number that identifies this "
+                + "phone. Your IP is not stored. Do not include names, phone numbers, emails or passwords.")));
         EditText edit = new EditText(a);
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(MAX)});
@@ -103,23 +105,21 @@ final class Aviso {
 
     private void enviar() {
         String words = draft.trim();
-        if (sending) return;
-        if (words.isEmpty()) { decir(Idioma.t("Escribe algo antes de enviar.", "Write something before sending.")); return; }
-        sending = true;
-        decir(Idioma.t("Enviando...", "Sending..."));
         Context c = a.getApplicationContext();
+        if (words.isEmpty()) { decir(Idioma.t("Escribe algo antes de enviar.", "Write something before sending.")); return; }
+        if (!Registros.disponible(c)) { decir(Idioma.t("Esta versión no envía comentarios.", "This version does not send feedback.")); return; }
+        if (!Comentarios.guardar(c, words)) {
+            decir(Idioma.t("No se pudo guardar. Tu texto sigue aquí.", "It could not be saved. Your text is still here."));
+            return;
+        }
+        draft = "";
+        inicio();
+        decir(Idioma.t("Enviando...", "Sending..."));
         new Thread(() -> {
-            int code = Registros.comentar(c, words);
-            a.runOnUiThread(() -> {
-                sending = false;
-                if (a.isFinishing() || a.isDestroyed()) return;
-                if (code == 204) {
-                    draft = "";
-                    decir(Idioma.t("Comentario enviado. ¡Gracias!", "Feedback sent. Thank you!"));
-                    inicio();
-                } else if (code == 429) decir(Idioma.t("Ya enviaste varios. Prueba más tarde.", "You have sent several already. Try again later."));
-                else decir(Idioma.t("No se pudo enviar. Tu texto sigue aquí.", "It could not be sent. Your text is still here."));
-            });
+            boolean ok = Comentarios.enviar(c);
+            // Puede llegar con el juego ya abierto: solo avisa, no cambia la pantalla.
+            a.runOnUiThread(() -> Toast.makeText(c, ok ? Idioma.t("Comentario enviado. ¡Gracias!", "Feedback sent. Thank you!")
+                    : Idioma.t("Comentario guardado. Se enviará solo cuando se pueda.", "Feedback saved. It will be sent automatically when possible."), Toast.LENGTH_LONG).show());
         }).start();
     }
 

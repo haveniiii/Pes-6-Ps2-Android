@@ -1,12 +1,15 @@
 """Servicio de registros: qué guarda, qué descarta y cuándo borra."""
+import contextlib
 import http.client
 import json
 import logging
 import os
+import socket
 import ssl
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -76,6 +79,86 @@ def test_topes(tmp_path, monkeypatch):
     monkeypatch.setattr(r, "MAX_PER_PHONE", 1)
     s = r.Store(tmp_path / "b")
     assert [s.save(GOOD), s.save(GOOD), s.save({**GOOD, "sesion": "f" * 16})] == [204, 204, 429]
+
+
+@pytest.fixture
+def web(store, tmp_path):
+    """El servicio andando en localhost: (servidor, abrir una conexión TLS desde una IP 127.0.0.x)."""
+    cert, key = tmp_path / "c.crt", tmp_path / "c.key"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert], check=True, capture_output=True)
+    server = r.serve(("127.0.0.1", 0), store, cert, key)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    context = ssl.create_default_context(cafile=str(cert))
+    yield server, lambda: context.wrap_socket(socket.create_connection(server.server_address, timeout=5), server_hostname="localhost")
+    server.shutdown()
+    server.server_close()
+
+
+def ask(connect, path, raw):
+    """El código, o None si el servidor corta."""
+    try:
+        with connect() as c:
+            body = json.dumps(raw).encode()
+            c.sendall(b"POST %s HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % (path.encode(), len(body)) + body)
+            return int(c.recv(100).split()[1])
+    except (OSError, IndexError):
+        return None
+
+
+def test_conexiones_lentas(web, monkeypatch):
+    """Quien manda un byte de vez en cuando, o nada, no ocupa el servicio: pocas a la vez por IP, y con plazo en total."""
+    monkeypatch.setattr(r, "TIMEOUT_S", 1.5)
+    server, connect = web
+    stop = threading.Event()
+
+    def slow(head):
+        with contextlib.suppress(OSError), connect() as c:
+            c.sendall(head)
+            while not stop.wait(.2):
+                c.sendall(b" ")
+
+    heads = [b"POST /v1/comentario HTTP/1.1\r\nContent-Length: 300\r\n\r\n", b"POST /v1/registro HTTP/1.1\r\nX:"]
+    threads = [threading.Thread(target=slow, args=(heads[i % 2],), daemon=True) for i in range(12)]
+    for t in threads:
+        t.start()
+    time.sleep(.5)
+    assert len(server.open) == r.PER_IP  # las otras 8, cortadas al llegar: queda lugar para el resto
+    assert ask(connect, "/v1/registro", GOOD) is None
+    monkeypatch.setattr(r, "PER_IP", r.PER_IP + 1)  # como si preguntara otra IP
+    assert ask(connect, "/v1/registro", GOOD) == 204
+    for t in threads:
+        t.join(6)
+    assert not any(t.is_alive() for t in threads) and not stop.is_set()  # las cortó el plazo, aunque nunca dejaron de mandar
+    assert ask(connect, "/v1/comentario", {"telefono": PHONE, "texto": "hola"}) == 204
+    stop.set()
+
+
+def test_sin_saludo_tls_tambien_vence(web, monkeypatch):
+    monkeypatch.setattr(r, "TIMEOUT_S", 1)
+    server, connect = web
+    mute = [socket.create_connection(server.server_address, timeout=5) for _ in range(r.PER_IP)]
+    time.sleep(.3)
+    assert ask(connect, "/v1/registro", GOOD) is None
+    for m in mute:
+        assert m.recv(10) == b""
+        m.close()
+    time.sleep(.3)
+    assert ask(connect, "/v1/registro", GOOD) == 204 and server.open == {}
+
+
+def test_un_envio_grande_y_lento_alcanza(web, store, monkeypatch):
+    """Con mala señal, un registro grande puede tardar más que el plazo base."""
+    monkeypatch.setattr(r, "TIMEOUT_S", 1)
+    _, connect = web
+    body = json.dumps(GOOD).encode().ljust(64 << 10)
+    with connect() as c:
+        c.sendall(b"POST /v1/registro HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % len(body))
+        for i in range(0, len(body), 4 << 10):
+            c.sendall(body[i:i + (4 << 10)])
+            time.sleep(.15)
+        assert b" 204 " in c.recv(100)
+    assert len(saved(store)) == 1
 
 
 def test_https_y_sin_ip_en_el_registro(store, tmp_path, caplog, capfd):
