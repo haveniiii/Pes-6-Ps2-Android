@@ -9,7 +9,9 @@ Qué hace la app al abrir (`recomp/mods.h`):
 
 1. Lee el primer `.zip` por nombre. Solo se usa uno a la vez.
 2. Copia la partida de opciones normal a `<disco>/mods/<nombre>/mc0` y le aplica los cambios. El juego usa esa tarjeta.
-3. El disco y la tarjeta normal nunca se escriben. Lo que se guarde con el mod puesto (opciones, ligas) queda en la tarjeta del mod.
+3. Si el `.zip` trae caras y camisetas, las deja en `<disco>/mods/<nombre>/`. Cada lectura de `0_TEXT.AFS` toma de ahí los archivos
+   cambiados y del disco el resto; no se hace otra copia del disco.
+4. El disco y la tarjeta normal nunca se escriben. Lo que se guarde con el mod puesto (opciones, ligas) queda en la tarjeta del mod.
 
 Con un `.zip` nuevo del mismo nombre, los cambios se aplican otra vez desde la partida normal: se pierden las opciones guardadas con el
 mod anterior, no las ligas. Si no hay partida de opciones, se usa la que trae el `.zip` en `base/`; si tampoco la trae, el juego
@@ -27,7 +29,20 @@ descifrada (posiciones en [datos-del-juego.md](datos-del-juego.md)). Lo arma `to
 Con `write(..., base=carpeta)` incluye además una partida de opciones en blanco, recién creada por el juego. Ese `.zip` lleva datos del
 juego: no se publica ni se sube al repositorio.
 
+Dos archivos opcionales, que también arma `tools/pes6_mod.py`. Llevan datos del juego: ese `.zip` tampoco se publica.
+
+- `imagenes.bin` (`images`): los archivos de `0_TEXT.AFS` cambiados o nuevos. `PES6IMG1`, cuántos archivos hay en total, cuántos cambian,
+  `{u32 archivo, u32 posición aquí, u32 largo}` en orden, y los datos (los repetidos van una vez). El juego no lee la posición de cada
+  archivo: suma los largos desde el 0. Por eso la tabla se rehace entera, seguida y a sectores de 2.048 bytes.
+- `programa.bin` (`program`): datos del ejecutable que cambian en memoria, como la cantidad de archivos y la lista de camisetas.
+  `PES6EXE1` y registros `{u32 dirección, u32 largo, u32 crc32 de lo que había, bytes}`. Si algo no coincide, no se aplica nada.
+
+Necesita `IoPaths::cdVirtual` en el runtime (rama `mod-imagenes`).
+
 ## Comprobado el 2026-12-26
+
+- **Caras y camisetas, sin abrir el juego:** con el mod completo, los 10.141 archivos leídos así son idénticos a los de la copia del disco
+  probada en el juego, y el ejecutable también. Falta compilar la app y verlo en el juego y en el teléfono.
 
 - **Mac, mod completo (177 equipos, 4.054 jugadores):** carga, se guarda una liga con el mod puesto y vuelve a cargar, también después de
   cambiar el `.zip`. Al sacarlo vuelven los originales y la partida normal queda idéntica byte a byte.

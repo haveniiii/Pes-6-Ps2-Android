@@ -3,6 +3,7 @@ las dos partidas de opciones. Van enteros solo los registros tocados (un jugador
 import struct
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 from pes6_data import BLOCKS, KEY_LEN, decode_save
@@ -32,13 +33,53 @@ def changes(old, new):
     return out
 
 
-def write(path, name, records, base=None):
-    """base: carpeta de una partida de opciones en blanco, para los teléfonos que nunca guardaron una."""
+def afs_files(path):
+    """Los archivos de un .AFS, uno a uno."""
+    with open(path, "rb") as f:
+        f.seek(4)
+        count, = struct.unpack("<I", f.read(4))
+        table = struct.unpack(f"<{2 * count}I", f.read(8 * count))
+        for at, size in zip(table[::2], table[1::2]):
+            f.seek(at)
+            yield f.read(size)
+
+
+def images(old, new):
+    """imagenes.bin: los archivos de `new` (0_TEXT.AFS cambiado) que no están igual en `old`. Los repetidos van una sola vez."""
+    before, listed, blob, seen, total = afs_files(old), [], bytearray(), {}, 0
+    for total, data in enumerate(afs_files(new), 1):
+        if next(before, None) != data:
+            if data not in seen:
+                seen[data] = len(blob)
+                blob += data
+            listed.append((total - 1, seen[data], len(data)))
+    head = 16 + 12 * len(listed)
+    return b"PES6IMG1" + struct.pack("<2I", total, len(listed)) + b"".join(struct.pack("<3I", i, head + at, n) for i, at, n in listed) + bytes(blob)
+
+
+def program(old, new, base=0xFF800):
+    """programa.bin: lo que cambia entre dos copias del ejecutable, de a 4 bytes. base: dirección en memoria menos posición en el archivo."""
+    assert len(old) == len(new)
+    runs = []
+    for i in range(0, len(old), 4):
+        if old[i:i + 4] != new[i:i + 4]:
+            if runs and runs[-1][1] == i:
+                runs[-1][1] = i + 4
+            else:
+                runs.append([i, i + 4])
+    return b"PES6EXE1" + b"".join(struct.pack("<3I", a + base, b - a, zlib.crc32(old[a:b])) + new[a:b] for a, b in runs)
+
+
+def write(path, name, records, base=None, extra=None):
+    """base: carpeta de una partida de opciones en blanco, para los teléfonos que nunca guardaron una.
+    extra: {"imagenes.bin": images(...), "programa.bin": program(...)}. Llevan datos del juego: ese .zip no se publica."""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("mod.txt", f"nombre={name}\nformato=1\n")
         z.writestr("partida.bin", b"PES6MOD1" + b"".join(struct.pack("<II", at, len(b)) + b for at, b in records))
         for f in ("BESLES-54203PES6OPT", "icon.sys", "icon_view") if base else ():
             z.write(Path(base, f), f"base/{f}")
+        for f, data in (extra or {}).items():
+            z.writestr(f, data)
 
 
 if __name__ == "__main__":

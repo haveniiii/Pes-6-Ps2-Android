@@ -154,7 +154,14 @@ int main(int argc, char *argv[]) {
         }
         if (!std::getenv("PES6_ONLINE_MATCH")) {  // el partido online no usa tarjeta: ahí todos juegan con los datos del disco
             const char *folder = std::getenv("PES6_MODS");
-            const pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
+            pes6::mods::Active mod = pes6::mods::prepare(elf.parent_path(), folder ? folder : "mods");
+            std::shared_ptr<const pes6::mods::Images> images;
+            if (mod.error.empty()) try {
+                if (!mod.images.empty()) images = std::make_shared<pes6::mods::Images>(elf.parent_path() / "0_TEXT.AFS", mod.images);
+                if (!mod.program.empty()) pes6::mods::patchProgram(runtime.memory().getRDRAM(), pes6::mods::readFile(mod.program));
+            } catch (const std::exception &e) {
+                mod.error = e.what();
+            }
             if (!mod.error.empty()) {
                 std::cout << "[mods] " << mod.name << ": " << mod.error << "; se juega sin el mod" << std::endl;
 #if defined(__ANDROID__)
@@ -163,6 +170,8 @@ int main(int argc, char *argv[]) {
             } else if (!mod.card.empty()) {
                 PS2Runtime::IoPaths paths = PS2Runtime::getIoPaths();
                 paths.mcRoot = mod.card;
+                if (images)  // el disco no se toca: cada lectura de 0_TEXT.AFS toma del mod lo que cambia
+                    paths.cdVirtual["0_text.afs"] = {images->size(), [images](uint64_t at, uint8_t *dst, size_t n) { return images->read(at, dst, n); }};
                 PS2Runtime::setIoPaths(paths);
                 std::cout << "[mods] " << mod.name << ": tarjeta " << mod.card << std::endl;
             }
