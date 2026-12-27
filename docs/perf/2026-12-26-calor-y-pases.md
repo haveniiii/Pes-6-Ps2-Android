@@ -66,3 +66,7 @@ La imagen no cambia: la misma escena grabada, a 2x, deja la VRAM idéntica byte 
 
 Sin comprobar: la segunda caída registrada (sesión p3) tenía las mismas bajadas de target, pero era de día y no se sabe qué
 estadio era; y la primera no tenía contadores.
+
+Con el arreglo, en el Mac, los 33 estadios de noche y despejado y los 33 de día con lluvia (una pasada corta de cada uno):
+0 o 1 bajadas de target por pasada. La única que aparece (16 de 66) es una textura de 512x512 suelta, no se repite en cada cuadro.
+Es una prueba de la causa, no de fps en el teléfono. Sin pasar por los 33: noche con lluvia, y nieve.

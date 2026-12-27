@@ -1,0 +1,219 @@
+package org.ps2recomp.pes6;
+
+import java.io.BufferedReader;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Convierte pes6.log o partido.log en el resumen que se envía (docs/registros.md). Nunca copia líneas: de cada una conocida
+ * saca solo números y palabras de una lista cerrada, así que un nombre, una IP o un código no pueden pasar. El servidor
+ * vuelve a filtrar lo mismo (server/registros.py, CAMPOS). Sin clases de Android: tests/test_resumen.py lo prueba en el PC.
+ */
+final class Resumen {
+
+    private static final int MAX_PARTIDOS = 20, MAX_VENTANAS = 720, MAX_RED = 400, MAX_EQUIPO = 400, ULTIMOS = 24;
+    private static final String N = "(\\d{1,10}(?:\\.\\d{1,3})?)";
+    static final Pattern ESCENA = Pattern.compile("\\[pes6\\] escena (\\d{1,10})/(\\d{1,10})/(\\d{1,10})");
+    private static final Pattern LOGICA = Pattern.compile("\\[pes6\\] logica/s=" + N);
+    private static final Pattern CUADROS = Pattern.compile("\\[cuadros\\] dibujados/s=" + N + ".*peor=" + N + "ms");
+    private static final Pattern PERF = Pattern.compile("\\[perf\\] .*audio_underruns=\\+(\\d{1,10})");
+    private static final Pattern RED = Pattern.compile("\\[net\\] turno=(\\d{1,10}) ping=" + N + "ms esperas=(\\d{1,10})/600 espera_media=" + N
+            + "ms peor=" + N + "ms (directo|por el servidor)( SEPARADOS)?");
+    private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})");
+    private static final Pattern FIN = Pattern.compile("\\[online\\] fin del partido: (fin|perdido|separado)$");
+    private static final Pattern EQUIPO = Pattern.compile(
+            "(\\d{1,9}) (-?\\d{1,3}\\.\\d) (\\d{1,3}) ([01]) (\\d) (wifi|movil|otra|sin)");
+
+    private static final class Partido {
+        final List<String> fps = new ArrayList<>(), peor = new ArrayList<>(), logica = new ArrayList<>();
+        long perf, audio;
+    }
+
+    private Resumen() {}
+
+    /** Deja solo letras, números y signos simples: para el modelo del teléfono y la versión. */
+    static String limpio(String s, int max) {
+        String t = s == null ? "" : s.replaceAll("[^0-9A-Za-z .+()_-]", "").trim();
+        return t.length() > max ? t.substring(0, max).trim() : t;
+    }
+
+    /** Texto libre como cadena JSON solo ASCII. */
+    static String json(String s) {
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : s.toCharArray())
+            if (c < ' ' || c > '~' || c == '"' || c == '\\') out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+            else out.append(c);
+        return out.append('"').toString();
+    }
+
+    static void campo(StringBuilder out, String key, String value) {
+        if (!value.isEmpty()) out.append(",\"").append(key).append("\":\"").append(value).append('"');
+    }
+
+    /** Los campos del registro del juego, cada uno con su coma delante. */
+    static void juego(BufferedReader log, StringBuilder out) throws IOException {
+        List<Partido> partidos = new ArrayList<>();
+        List<String> red = new ArrayList<>(), ultimos = new ArrayList<>();
+        Partido actual = null;
+        String escena = null, fin = null, corte = null;
+        boolean vulkan = true;
+        for (String s; (s = log.readLine()) != null; ) {
+            if (s.indexOf('[') < 0) continue;
+            Matcher m;
+            if (s.contains("[cuadros]")) {
+                if (!(m = CUADROS.matcher(s)).find()) continue;
+                ultimos.add(numero(m.group(1)));
+                if (ultimos.size() > ULTIMOS) ultimos.remove(0);
+                if (actual != null && actual.fps.size() < MAX_VENTANAS) {
+                    actual.fps.add(numero(m.group(1)));
+                    actual.peor.add(numero(m.group(2)));
+                }
+            } else if (s.contains("[pes6]")) {
+                if ((m = ESCENA.matcher(s)).find()) {
+                    escena = "[" + Long.parseLong(m.group(1)) + "," + Long.parseLong(m.group(2)) + "," + Long.parseLong(m.group(3)) + "]";
+                    if (!m.group(1).equals("8")) actual = null;
+                    else if (actual == null) {
+                        partidos.add(actual = new Partido());
+                        if (partidos.size() > MAX_PARTIDOS) partidos.remove(0);
+                    }
+                } else if (actual != null && actual.logica.size() < MAX_VENTANAS && (m = LOGICA.matcher(s)).find()) {
+                    actual.logica.add(numero(m.group(1)));
+                }
+            } else if (s.contains("[perf]")) {
+                if (actual != null && (m = PERF.matcher(s)).find()) { actual.perf++; actual.audio += Long.parseLong(m.group(1)); }
+            } else if (s.contains("[net]")) {
+                if ((m = RED.matcher(s)).find()) {
+                    red.add("{\"turno\":" + numero(m.group(1)) + ",\"ping\":" + numero(m.group(2)) + ",\"esperas\":" + numero(m.group(3))
+                            + ",\"media\":" + numero(m.group(4)) + ",\"peor\":" + numero(m.group(5))
+                            + ",\"directo\":" + m.group(6).equals("directo") + ",\"separado\":" + (m.group(7) != null) + "}");
+                    if (red.size() > MAX_RED) red.remove(0);
+                } else if ((m = CORTE.matcher(s)).find()) corte = numero(m.group(1));
+            } else if (s.contains("[online]")) {
+                if ((m = FIN.matcher(s)).find()) fin = m.group(1);
+            } else if (s.contains("[gs] Vulkan no disponible")) vulkan = false;
+        }
+        out.append(",\"vulkan\":").append(vulkan);
+        if (escena != null) out.append(",\"escena\":").append(escena);
+        lista(out, "ultimos_fps", ultimos);
+        List<String> p = new ArrayList<>();
+        for (Partido x : partidos) {
+            StringBuilder b = new StringBuilder("{\"perf\":").append(x.perf).append(",\"audio\":").append(x.audio);
+            lista(b, "fps", x.fps);
+            lista(b, "peor_ms", x.peor);
+            lista(b, "logica", x.logica);
+            p.add(b.append('}').toString());
+        }
+        lista(out, "partidos", p);
+        lista(out, "red", red);
+        if (corte != null) out.append(",\"turno_corte\":").append(corte);
+        if (fin != null) campo(out, "fin", fin);
+    }
+
+    /** Las muestras del teléfono: "segundos temperatura batería cargando térmico red" (Registros.muestra). */
+    static void equipo(BufferedReader tel, StringBuilder out) throws IOException {
+        List<String> all = new ArrayList<>();
+        String last = null;
+        for (String s; (s = tel.readLine()) != null; ) {
+            Matcher m = EQUIPO.matcher(s);
+            if (!m.matches()) continue;
+            last = m.group(1);
+            all.add("{\"s\":" + numero(last) + ",\"temp\":" + Double.parseDouble(m.group(2)) + ",\"bateria\":" + numero(m.group(3))
+                    + ",\"cargando\":" + m.group(4).equals("1") + ",\"termico\":" + m.group(5) + ",\"red\":\"" + m.group(6) + "\"}");
+        }
+        if (last != null) out.append(",\"dur_s\":").append(numero(last));
+        while (all.size() > MAX_EQUIPO) for (int i = all.size() - 1; i > 0; i -= 2) all.remove(i - 1);  // sesión larga: la mitad de las muestras
+        lista(out, "equipo", all);
+    }
+
+    private static String numero(String s) {  // JSON no admite ceros a la izquierda
+        return s.indexOf('.') < 0 ? Long.toString(Long.parseLong(s)) : Double.toString(Double.parseDouble(s));
+    }
+
+    private static void lista(StringBuilder out, String key, List<String> items) {
+        if (!items.isEmpty()) out.append(",\"").append(key).append("\":[").append(String.join(",", items)).append(']');
+    }
+
+    // ---- dónde se cayó: el informe de Android (tombstone.proto) trae además memoria y rutas; solo se leen biblioteca y posición.
+
+    static void pila(InputStream in, StringBuilder out) throws IOException {
+        byte[] b = new byte[4 << 20];
+        int n = 0;
+        for (int r; n < b.length && (r = in.read(b, n, b.length - n)) > 0; ) n += r;
+        long tid = -1;
+        for (Proto p = new Proto(b, 0, n); p.next(); ) if (p.field == 6 && p.wire == 0) tid = p.value;
+        for (Proto p = new Proto(b, 0, n); p.next(); ) {
+            if (p.field != 16 || p.wire != 2) continue;
+            long key = -1;
+            Proto thread = null;
+            for (Proto e = p.inside(); e.next(); ) {
+                if (e.field == 1 && e.wire == 0) key = e.value;
+                if (e.field == 2 && e.wire == 2) thread = e.inside();
+            }
+            if (key != tid || thread == null) continue;
+            List<String> frames = new ArrayList<>();
+            while (thread.next() && frames.size() < 32) {
+                if (thread.field != 4 || thread.wire != 2) continue;
+                String lib = "", pc = "";
+                for (Proto f = thread.inside(); f.next(); ) {
+                    if (f.field == 1 && f.wire == 0) pc = Long.toHexString(f.value);
+                    if (f.field == 6 && f.wire == 2) {
+                        String path = f.text();
+                        lib = path.substring(path.lastIndexOf('/') + 1);
+                    }
+                }
+                if (!lib.matches("[0-9A-Za-z_.+-]{1,60}\\.so")) lib = "";  // solo bibliotecas, nunca otras rutas
+                if (!pc.isEmpty()) frames.add("{\"pc\":\"" + pc + "\"" + (lib.isEmpty() ? "" : ",\"lib\":\"" + lib + "\"") + "}");
+            }
+            lista(out, "pila", frames);
+            return;
+        }
+    }
+
+    /** Lector mínimo de protobuf. */
+    private static final class Proto {
+        final byte[] b;
+        final int end;
+        int at, field, wire, from, to;
+        long value;
+
+        Proto(byte[] b, int at, int end) { this.b = b; this.at = at; this.end = end; }
+
+        boolean next() throws IOException {
+            if (at >= end) return false;
+            long key = varint();
+            field = (int) (key >>> 3);
+            wire = (int) (key & 7);
+            if (wire == 0) { value = varint(); return true; }
+            long size = wire == 1 ? 8 : wire == 5 ? 4 : wire == 2 ? varint() : -1;
+            if (size < 0 || size > end - at) throw new EOFException("informe cortado");
+            from = at;
+            to = at += (int) size;
+            return true;
+        }
+
+        Proto inside() { return new Proto(b, from, to); }
+
+        String text() { return new String(b, from, to - from, java.nio.charset.StandardCharsets.UTF_8); }
+
+        private long varint() throws IOException {
+            long v = 0;
+            for (int shift = 0; shift < 64; shift += 7) {
+                if (at >= end) throw new EOFException("informe cortado");
+                byte x = b[at++];
+                v |= (long) (x & 127) << shift;
+                if (x >= 0) return v;
+            }
+            throw new IOException("varint");
+        }
+    }
+
+    static String muestra(long s, float temp, int battery, boolean charging, int thermal, String net) {
+        return String.format(Locale.ROOT, "%d %.1f %d %d %d %s", s, temp, battery, charging ? 1 : 0, thermal, net);
+    }
+}

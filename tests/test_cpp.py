@@ -1,4 +1,6 @@
 """Compila y ejecuta los tests C++ (sin el runtime de PS2Recomp)."""
+import hashlib
+import json
 import os
 import shutil
 import socket
@@ -46,6 +48,9 @@ class CppTest(unittest.TestCase):
     def test_libm(self):
         self._run("test_libm.cpp", std="c++20")
 
+    def test_cadence(self):
+        self._run("test_cadence.cpp")
+
     def test_lockstep(self):
         self._run("test_lockstep.cpp")
 
@@ -65,10 +70,16 @@ class CppTest(unittest.TestCase):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.bind(("127.0.0.1", 0))
             port = str(s.getsockname()[1])
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        now, later = os.path.join(d.name, "acceso.json"), os.path.join(d.name, "despues.json")
+        for path, estado in ((now, "sin-online"), (later, "activa")):
+            with open(path, "w") as f:
+                json.dump({hashlib.sha256(b"clave").hexdigest()[:16]: {"nombre": "x", "estado": estado, "telefonos": {}}}, f)
         server = subprocess.Popen([sys.executable, os.path.join(ROOT, "server", "salas.py"), "--host", "127.0.0.1", "--port", port,
-                                   "--room", "Uno", "--room", "Dos"], stderr=subprocess.DEVNULL)
+                                   "--room", "Uno", "--room", "Dos", "--acceso", now], stderr=subprocess.DEVNULL)
         try:
-            self._run("test_lobby.cpp", "recomp/overrides/pes6_lobby.cpp", args=(port,))
+            self._run("test_lobby.cpp", "recomp/overrides/pes6_lobby.cpp", args=(port, now, later))
         finally:
             server.terminate()
             server.wait()

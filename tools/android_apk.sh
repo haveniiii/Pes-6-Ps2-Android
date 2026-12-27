@@ -1,6 +1,7 @@
 #!/bin/bash
 # Empaqueta build-android/cmake/libmain.so en un APK sin Gradle (SDK: build-tools 35, platform 35).
-#   tools/android_apk.sh [--install]
+#   tools/android_apk.sh [--install]              pes6.apk; con PES6_CLAVE, pes6-grupo.apk (docs/apk-de-prueba.md)
+#   tools/android_apk.sh --personal [--install]   pes6-PERSONAL.apk con la ISO dentro: no se comparte ni se sube (docs/apk-personal.md)
 # Requiere antes: SDL3 compilado en build-android/deps/sdl-install y `cmake --build build-android/cmake --target pes6`.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,6 +11,20 @@ JAR=$SDK/platforms/android-35/android.jar
 NDK=$SDK/ndk/27.2.12479018
 DEPS=$ROOT/build-android/deps
 OUT=$ROOT/build-android/apk
+PERSONAL= INSTALL=
+for a; do case $a in --personal) PERSONAL=1;; --install) INSTALL=1;; *) echo "PARADA: opción desconocida $a"; exit 2;; esac; done
+CLAVE=${PES6_CLAVE:-} APK=$OUT/pes6.apk LABEL=PES6
+if [ -n "$PERSONAL" ]; then
+    # Archivo de clave propio, para apagarla sin tocar la del grupo. La ISO solo entra por aquí.
+    CLAVE=$ROOT/build-android/clave-personal.txt APK=$OUT/pes6-PERSONAL.apk LABEL="PES6 PERSONAL"
+    [ -z "${PES6_CLAVE:-}" ] || { echo "PARADA: --personal usa $CLAVE, no PES6_CLAVE"; exit 1; }
+    [ -f "$CLAVE" ] || { echo "PARADA: falta $CLAVE"; exit 1; }
+    ! cmp -s "$CLAVE" "$ROOT/build-android/clave.txt" || { echo "PARADA: la clave personal es la del grupo"; exit 1; }
+    [ -f "${PES6_ISO:-}" ] || { echo "PARADA: PES6_ISO debe ser la ruta de la ISO"; exit 1; }
+    [ "$(wc -c < "$PES6_ISO")" -lt 4000000000 ] || { echo "PARADA: la ISO no cabe en una APK (tope de 4 GB)"; exit 1; }
+elif [ -n "${PES6_ISO:-}" ]; then echo "PARADA: la ISO solo va en la APK --personal"; exit 1
+elif [ -n "$CLAVE" ]; then APK=$OUT/pes6-grupo.apk
+fi
 rm -rf "$OUT/stage" && mkdir -p "$OUT/stage/classes" "$OUT/stage/lib/arm64-v8a"
 
 javac -nowarn -source 11 -target 11 -classpath "$JAR" -d "$OUT/stage/classes" \
@@ -18,18 +33,37 @@ javac -nowarn -source 11 -target 11 -classpath "$JAR" -d "$OUT/stage/classes" \
 [ -f "$OUT/stage/classes/org/ps2recomp/pes6/Pes6Activity.class" ] || { echo "PARADA: no compilo Pes6Activity"; exit 1; }
 "$BT/d8" --min-api 29 --release --lib "$JAR" --output "$OUT/stage" $(find "$OUT/stage/classes" -name '*.class')
 
-"$BT/aapt2" link -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$ROOT/recomp/android/AndroidManifest.xml" \
-    --min-sdk-version 29 --target-sdk-version 35
+# Registros (docs/registros.md): el certificado y las direcciones de tu servidor; la versión ubica cada fallo.
+mkdir -p "$OUT/stage/assets"
+if [ -f "$ROOT/recomp/android/assets/registros.crt" ]; then cp "$ROOT"/recomp/android/assets/registros.* "$OUT/stage/assets/"
+else echo "AVISO: sin recomp/android/assets/registros.crt, esta APK no envía registros"; fi
+echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_party/PS2Recomp" describe --always --dirty=-mod 2>/dev/null || echo x)" \
+    > "$OUT/stage/assets/version.txt"
+
+if [ -n "$CLAVE" ]; then cp "$CLAVE" "$OUT/stage/assets/clave.txt"; fi  # APK de prueba con interruptor
+if [ -n "${PES6_AVISO:-}$PERSONAL" ]; then cp "$ROOT/recomp/android/aviso/github.png" "$OUT/stage/assets/"; fi  # aviso inicial y comentarios: docs/aviso.md
+
+sed "s/android:label=\"PES6\"/android:label=\"$LABEL\"/" "$ROOT/recomp/android/AndroidManifest.xml" > "$OUT/stage/AndroidManifest.xml"
+"$BT/aapt2" compile --dir "$ROOT/recomp/android/res" -o "$OUT/stage/res.zip"
+"$BT/aapt2" link "$OUT/stage/res.zip" -o "$OUT/stage/base.apk" -I "$JAR" --manifest "$OUT/stage/AndroidManifest.xml" \
+    --min-sdk-version 29 --target-sdk-version 35 -A "$OUT/stage/assets"
 cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \
    "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
    "$OUT/stage/lib/arm64-v8a/"
 "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" "$OUT/stage/lib/arm64-v8a/libmain.so"
 (cd "$OUT/stage" && zip -q base.apk classes.dex && zip -q -r base.apk lib)
+if [ -n "$PERSONAL" ]; then  # sin comprimir y después de aapt2, que la cargaría entera en memoria
+    ln -s "$(cd "$(dirname "$PES6_ISO")" && pwd)/$(basename "$PES6_ISO")" "$OUT/stage/assets/pes6.iso"
+    (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6.iso)
+# sin -q: grep saldría antes, unzip fallaría por la tubería rota y pipefail daría por buena la APK
+elif unzip -l "$OUT/stage/base.apk" | grep -i '\.iso' >/dev/null; then echo "PARADA: hay una ISO en una APK que se comparte"; exit 1
+fi
 
 KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-"$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$OUT/pes6.apk"
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$OUT/pes6.apk"
-ls -lh "$OUT/pes6.apk"
-if [ "${1:-}" = "--install" ]; then "$SDK/platform-tools/adb" install -r "$OUT/pes6.apk"; fi
+"$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$APK"
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$APK"
+rm "$OUT/stage/base.apk"
+ls -lh "$APK"
+if [ -n "$INSTALL" ]; then "$SDK/platform-tools/adb" install -r "$APK"; fi

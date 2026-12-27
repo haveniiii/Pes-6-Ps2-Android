@@ -96,7 +96,18 @@ struct Client::Impl {
         for (const std::string &line : split(body, '\n'))
             if (const size_t eq = line.find('='); eq != std::string::npos) kv.emplace_back(line.substr(0, eq), line.substr(eq + 1));
         const auto get = [&kv](const char *k) { for (const auto &i : kv) if (i.first == k) return i.second; return std::string(); };
+        if (kind == ERROR && get("why") == "off") {  // en cada saludo, hasta que se vuelva a activar
+            const int ping = v.ping;
+            v = {};
+            v.off = true;
+            v.ping = ping;
+            heard = {};
+            token.clear();
+            pending.left = 0;
+            return;
+        }
         heard = now;
+        v.off = false;
         switch (kind) {
         case WELCOME:
             if (token != get("token")) { token = get("token"); helloAt = {}; }  // el saludo con token trae lo vigente
@@ -155,7 +166,11 @@ struct Client::Impl {
 
     Clock::time_point helloSent{};
 
-    Lines hello() const { return {{"name", name}, {"game", game}, {"ping", std::to_string(v.ping)}, {"local", localAddress(server, sock)}}; }
+    Lines hello() const {
+        Lines kv{{"name", name}, {"game", game}, {"ping", std::to_string(v.ping)}, {"local", localAddress(server, sock)}};
+        if (const char *key = std::getenv("PES6_ACCESO")) kv.emplace_back("acceso", key);  // Acceso.java, solo en las APK de prueba
+        return kv;
+    }
 
     void tick() {
         const auto now = Clock::now();
@@ -164,7 +179,7 @@ struct Client::Impl {
         if (now - roomAt > kGone) { v.room.clear(); v.players.clear(); }
         if (now - codeAt > kGone) v.code.clear();
         if (now - inviteAt > kGone) v.rival = {};
-        if (now - helloAt >= (v.online ? kHello : kFirstHello)) {
+        if (now - helloAt >= (v.online || v.off ? kHello : kFirstHello)) {
             helloAt = helloSent = now;
             send(HELLO, hello());
         }
@@ -180,7 +195,10 @@ struct Client::Impl {
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
         sockaddr_in a{};
-        if (::getaddrinfo(host.c_str(), nullptr, &hints, &r) != 0 || !r) return;
+        for (const std::string &h : split(host, ','))  // hay redes móviles cuyo DNS no resuelve el dominio: después del nombre va la IP
+            if (::getaddrinfo(h.c_str(), nullptr, &hints, &r) == 0 && r) break;
+            else r = nullptr;
+        if (!r) return;
         std::memcpy(&a, r->ai_addr, sizeof(a));
         ::freeaddrinfo(r);
         a.sin_port = htons(port);

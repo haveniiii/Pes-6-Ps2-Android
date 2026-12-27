@@ -17,6 +17,7 @@
 #include <thread>
 
 #include "pes6_online_match.h"
+#include "pes6_lang.h"
 #include "pes6_pad_card.h"
 #include "pes6_online_ui.h"
 #include "ps2_netplay.h"
@@ -122,7 +123,7 @@ Screen g_shown;
 struct { lobby::Link link; uint32_t session = 0u; std::string rival; bool open = false; int back = 0; } g_match;
 
 std::unique_ptr<lobby::Client> client(const std::string &name, uint16_t localPort, std::string token) {
-    const char *at = std::getenv("PS2X_LOBBY");  // <servidor>:<puerto>
+    const char *at = std::getenv("PS2X_LOBBY");  // <servidor>[,<otro si el nombre no resuelve>]:<puerto>
     const std::string server = at ? at : "";
     const size_t colon = server.rfind(':');
     const int port = colon == std::string::npos ? 0 : std::atoi(server.c_str() + colon + 1);
@@ -135,16 +136,16 @@ bool g_joined = false;
 void join() {
     if (g_joined || !versionReady()) return;
     g_joined = true;
-    if (version().empty()) return g_ui->offline("No se pudo leer el disco del juego.");
+    if (version().empty()) return g_ui->offline(tr("No se pudo leer el disco del juego.", "The game disc could not be read."));
     g_net.c = client(g_ui->name(), 0, "");
-    g_ui->offline(g_net.c ? "Buscando el servidor..." : "Aún no hay un servidor configurado.");
+    g_ui->offline(g_net.c ? tr("Buscando el servidor...", "Looking for the server...") : tr("Aún no hay un servidor configurado.", "No server is set up yet."));
 }
 
 void connect() {
     std::string name;
     std::getline(std::ifstream(file("online.txt")), name);
-    if (name.empty()) name = "JUGADOR " + std::to_string(std::random_device{}() % 900u + 100u);
-    g_ui = std::make_unique<Ui>(g_net, name, "Revisando el disco del juego...");
+    if (name.empty()) name = tr("JUGADOR ", "PLAYER ") + std::to_string(std::random_device{}() % 900u + 100u);
+    g_ui = std::make_unique<Ui>(g_net, name, tr("Revisando el disco del juego...", "Checking the game disc..."));
     g_joined = false;
     join();
 }
@@ -182,7 +183,7 @@ bool look(lobby::View &v) {
     g_match.rival = v.match.name;
     g_net.c.reset();  // el partido usa el mismo puerto
     if (start(v.match, g_match.link, g_ui->name(), g_ram)) g_match.open = true;
-    else { g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token); g_ui->notice("No se pudo abrir el partido."); }
+    else { g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token); g_ui->notice(tr("No se pudo abrir el partido.", "The match could not be opened.")); }
     return true;
 }
 

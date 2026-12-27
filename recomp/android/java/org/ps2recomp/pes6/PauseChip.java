@@ -23,9 +23,9 @@ final class PauseChip extends View {
         if (now == note) return;
         note = now;
         int what = now & 7, left = now >> 4 & 15, seconds = now >> 8;
-        String who = (now & 8) != 0 ? "TÚ" : rival.toUpperCase();
-        text = what == 1 ? who : what == 2 ? String.format("%d:%02d   %s: %s", seconds / 60, seconds % 60, who, left == 1 ? "queda 1" : "quedan " + left)
-                : what == 3 ? "No te quedan pausas" : what == 4 ? String.format("Listo. Falta %s   %d:%02d", rival, seconds / 60, seconds % 60) : "";
+        String who = (now & 8) != 0 ? Idioma.t("TÚ", "YOU") : rival.toUpperCase();
+        text = what == 1 ? who : what == 2 ? String.format("%d:%02d   %s: %s", seconds / 60, seconds % 60, who, left == 1 ? Idioma.t("queda 1", "1 left") : Idioma.t("quedan " + left, left + " left"))
+                : what == 3 ? Idioma.t("No te quedan pausas", "You have no pauses left") : what == 4 ? String.format(Idioma.t("Listo. Falta %s   %d:%02d", "Ready. Waiting for %s   %d:%02d"), rival, seconds / 60, seconds % 60) : "";
         invalidate();
     }
 

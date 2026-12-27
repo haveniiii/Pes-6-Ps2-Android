@@ -1,0 +1,27 @@
+# Registros de errores, rendimiento y red
+
+Van en todas las APK desde el 26-12-2026. La app pregunta una vez al abrir; sin un sí no mide, no guarda y no envía nada.
+Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
+
+| Se envía | Nunca se envía |
+|---|---|
+| Escena, motivo y señal del cierre; biblioteca y posición de cada llamada | Nombre propio o del rival, IP, códigos de partida |
+| Fps, peor cuadro, velocidad de la lógica y cortes de audio, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
+| Temperatura, batería y estado térmico cada 30 s | Botones pulsados, capturas, líneas del registro |
+| Ping, esperas, directo o por el servidor, cortes; WiFi o datos | |
+| Marca y modelo, versión de Android, versión de la APK, un número al azar por teléfono | |
+
+- **Cuándo:** al salir de un partido y al abrir la app (lo que quedó de la vez anterior, también si se cayó). Nunca durante un partido.
+- **Filtro doble:** `Resumen.java` arma el resumen solo con números y palabras de una lista cerrada, y `server/registros.py` vuelve a
+  filtrar con `CAMPOS`. Para agregar un dato hay que ponerlo en los dos y en el texto del permiso.
+- **Dónde:** el servidor de la app. Borra a los
+  30 días y no pasa de 300 MB. La IP solo se usa en memoria para el límite de pedidos.
+- **Cifrado:** la app solo confía en el certificado de su servidor. La llave privada no sale de ahí. Si se
+  pierde, las APK ya entregadas dejan de enviar.
+- El servidor de salas ya no anota los nombres de los jugadores ni la IP.
+
+## Usar
+
+Sin `registros.crt`, `tools/android_apk.sh` avisa y la APK no pregunta ni envía. `apk` es el commit de este repo y el del runtime. Para
+convertir una `pila` en funciones hace falta el `libmain.so` sin recortar de esa misma APK (`llvm-symbolizer`).
+Al volver a abrir, el registro anterior queda en `pes6.ant.log` y `partido.ant.log`.

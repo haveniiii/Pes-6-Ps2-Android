@@ -1,5 +1,6 @@
 package org.ps2recomp.pes6;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,7 +23,7 @@ public class MatchActivity extends Pes6Activity {
     private static native int nativeLoaded();  // del arranque, 0 a 100
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String rival = "tu rival";
+    private String rival = Idioma.t("tu rival", "your opponent");
     private boolean home = true;
 
     @Override
@@ -66,7 +67,7 @@ public class MatchActivity extends Pes6Activity {
                     curtain.setBackgroundColor(phase == 2 ? 0x99000000 : Color.TRANSPARENT);
                     curtain.setGravity(phase >= 3 ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.CENTER);
                     curtain.setPadding(0, phase == 4 ? curtain.getRootView().getHeight() / 8 : 0, 0, 0);  // bajo la barra del visor
-                    curtain.setText(phase == 2 ? "Esperando a " + rival + "..." : phase == 3 ? rival + " elige la configuración" : "START: saltar la repetición");
+                    curtain.setText(phase == 2 ? Idioma.t("Esperando a ", "Waiting for ") + rival + "..." : phase == 3 ? rival + Idioma.t(" elige la configuración", " is choosing the settings") : Idioma.t("START: saltar la repetición", "START: skip the replay"));
                 }
                 try { chip.show(phase == 1 ? nativeNote() : 0, rival); } catch (UnsatisfiedLinkError e) { /* igual */ }
                 handler.postDelayed(this, 250);
@@ -77,6 +78,8 @@ public class MatchActivity extends Pes6Activity {
     /** pes6_online_match.cpp: terminó el partido; vuelve al juego que quedó en pausa. */
     public void endMatch() {
         runOnUiThread(() -> {
+            // El juego vive en otra tarea: si se salió a otra app durante el partido, al cerrar esta quedaría el inicio del teléfono.
+            if (hasWindowFocus()) startActivity(new Intent(this, Pes6Activity.class));
             finish();
             // El proceso se cierra cuando la pantalla ya no es suya: si muere antes, Android la vuelve a abrir.
             handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 700);

@@ -1,0 +1,88 @@
+"""Empaquetado: la ISO solo entra en la APK PERSONAL. Con un SDK de mentira; no compila nada."""
+import os
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.skipif(not (shutil.which("zip") and shutil.which("unzip")), reason="sin zip")
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = tmp_path / "r"
+    (r / "tools").mkdir(parents=True)
+    shutil.copy(ROOT / "tools/android_apk.sh", r / "tools")
+    shutil.copytree(ROOT / "recomp/android", r / "recomp/android")
+    deps, sdk = r / "build-android/deps", tmp_path / "sdk"
+    ndk = sdk / "ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64"
+    for f in (deps / "SDL3-x/android-project/app/src/main/java/org/libsdl/app/A.java", deps / "sdl-install/lib/libSDL3.so", deps.parent / "cmake/libmain.so",
+              deps.parent / "debug.keystore", ndk / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so", r / "clave.txt"):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    bt = sdk / "build-tools/35.0.0"
+    fake = {bt / "d8": 'while [ "$1" != --output ]; do shift; done; echo x > "$2/classes.dex"',
+            bt / "aapt2": '[ "$1" != compile ] || exit 0; while [ $# -gt 0 ]; do case $1 in -o) o=$2;; --manifest) m=$2;; -A) a=$2;; esac; shift; done; cp "$m" "${o%/*}/m.xml"\n'
+                          'cd "$a/.." && zip -q "$o" m.xml && zip -q -r "$o" assets',
+            bt / "zipalign": 'cp "$5" "$6"', bt / "apksigner": ":", ndk / "bin/llvm-strip": ":",
+            tmp_path / "bin/javac": 'while [ "$1" != -d ]; do shift; done; mkdir -p "$2/org/ps2recomp/pes6"; echo x > "$2/org/ps2recomp/pes6/Pes6Activity.class"'}
+    for p, body in fake.items():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("#!/bin/bash\n" + body + "\n")
+        p.chmod(0o755)
+    (tmp_path / "mi iso").mkdir()
+    (tmp_path / "mi iso/juego.iso").write_bytes(b"disco" * 1000)
+
+    def run(*args, **env):
+        e = {k: v for k, v in os.environ.items() if not k.startswith("PES6_")}
+        p = subprocess.run(["bash", r / "tools/android_apk.sh", *args], capture_output=True, text=True,
+                           env={**e, "PATH": "%s:%s" % (tmp_path / "bin", e["PATH"]), "PES6_ANDROID_SDK": str(sdk), **env})
+        return p.returncode, p.stdout + p.stderr
+    run.out, run.build, run.iso = r / "build-android/apk", r / "build-android", str(tmp_path / "mi iso/juego.iso")
+    return run
+
+
+def names(p):
+    return zipfile.ZipFile(p).namelist()
+
+
+def test_grupo_sin_iso(repo):
+    (repo.build / "clave.txt").write_text("a" * 32)
+    code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_AVISO="1")
+    assert code == 0, out
+    apk = repo.out / "pes6-grupo.apk"
+    assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/github.png" in names(apk)
+    assert 'label="PES6"' in zipfile.ZipFile(apk).read("m.xml").decode()
+    code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_ISO=repo.iso)
+    assert code != 0 and "solo va en la APK --personal" in out
+
+
+def test_iso_colada_en_los_assets(repo):
+    (repo.build.parent / "recomp/android/assets").mkdir(exist_ok=True)
+    (repo.build.parent / "recomp/android/assets/registros.crt").write_text("x")
+    (repo.build.parent / "recomp/android/assets/registros.ISO").write_text("x")
+    code, out = repo()
+    assert code != 0 and "se comparte" in out and not list(repo.out.glob("*.apk"))
+
+
+def test_personal(repo):
+    key = repo.build / "clave-personal.txt"
+    assert "falta" in repo("--personal", PES6_ISO=repo.iso)[1]
+    key.write_text("b" * 32)
+    assert "PES6_ISO" in repo("--personal")[1]
+    assert "PES6_CLAVE" in repo("--personal", PES6_ISO=repo.iso, PES6_CLAVE="x")[1]
+    (repo.build / "clave.txt").write_text("b" * 32)
+    assert "es la del grupo" in repo("--personal", PES6_ISO=repo.iso)[1]
+    (repo.build / "clave.txt").write_text("a" * 32)
+    assert not list(repo.out.glob("*.apk"))
+    code, out = repo("--personal", PES6_ISO=repo.iso)
+    assert code == 0, out
+    z = zipfile.ZipFile(repo.out / "pes6-PERSONAL.apk")
+    assert z.read("assets/pes6.iso") == b"disco" * 1000 and z.getinfo("assets/pes6.iso").compress_type == zipfile.ZIP_STORED
+    assert z.read("assets/clave.txt") == b"b" * 32 and 'label="PES6 PERSONAL"' in z.read("m.xml").decode()
+    assert [p.name for p in repo.out.glob("*.apk")] == ["pes6-PERSONAL.apk"]
+    code, out = repo()  # la siguiente APK normal no hereda la ISO
+    assert code == 0 and not any(n.endswith(".iso") for n in names(repo.out / "pes6.apk"))
