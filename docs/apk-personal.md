@@ -5,7 +5,8 @@ del grupo. Queda en `build-android/apk/pes6-PERSONAL.apk`, que git ignora. La AP
 
     PES6_ISO=<ruta> PES6_MOD=<ruta del .zip> tools/android_apk.sh --personal
 
-- La ISO y el mod solo entran con `--personal`. Sin esa opción el script se detiene si recibe `PES6_ISO` o `PES6_MOD`, o si encuentra una ISO o un .zip en los assets.
+- La ISO solo entra con `--personal`; el mod, con `--personal` o `--mod` (docs/apk-de-prueba.md). Sin esas opciones el script se detiene si recibe
+  `PES6_ISO` o `PES6_MOD`, o si encuentra una ISO o un .zip en los assets.
 - `PES6_MOD` es opcional. Con él, la app lleva el ícono de PES6 2026 (`recomp/android/res-2026`) y el interruptor del mod (docs/ajustes.md). El .zip lleva
   datos del juego: nunca va al repo.
 - Con el mod se llama "Pes2026" en el teléfono y lleva el ícono con "2026"; sin el mod, "PES6 PERSONAL". El archivo es siempre

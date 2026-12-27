@@ -63,9 +63,28 @@ def test_grupo_sin_iso(repo):
     assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/aviso.txt" in names(apk) and "assets/letra_hd.ttf" in names(apk)
     assert 'label="PES6"' in zipfile.ZipFile(apk).read("m.xml").decode()
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_ISO=repo.iso)
-    assert code != 0 and "solo van en la APK --personal" in out
+    assert code != 0 and "solo va en la APK --personal" in out
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_MOD=repo.mod)
-    assert code != 0 and "solo van en la APK --personal" in out
+    assert code != 0 and "solo va con --mod" in out
+
+
+def test_con_mod_y_sin_iso(repo):
+    key = repo.build / "clave.txt"
+    key.write_text("a" * 32)
+    env = {"PES6_CLAVE": str(key), "PES6_AVISO": "1", "PES6_MOD": repo.mod}
+    assert "ISO solo va" in repo("--mod", **env, PES6_ISO=repo.iso)[1]
+    assert "necesita" in repo("--mod", PES6_CLAVE=str(key))[1] and "necesita" in repo("--mod", PES6_MOD=repo.mod)[1]
+    assert "no van juntas" in repo("--mod", "--personal", PES6_ISO=repo.iso)[1]
+    (repo.build / "clave-personal.txt").write_text("a" * 32)
+    assert "clave personal" in repo("--mod", **env)[1] and not list(repo.out.glob("*.apk"))
+    (repo.build / "clave-personal.txt").write_text("b" * 32)
+    code, out = repo("--mod", **env)
+    assert code == 0, out
+    assert [p.name for p in repo.out.glob("*.apk")] == ["pes6-2026.apk"]
+    z = zipfile.ZipFile(repo.out / "pes6-2026.apk")
+    assert z.read("assets/pes6-2026.zip") == Path(repo.mod).read_bytes() and z.getinfo("assets/pes6-2026.zip").compress_type == zipfile.ZIP_STORED
+    assert not any(n.lower().endswith(".iso") for n in z.namelist()) and z.read("assets/clave.txt") == b"a" * 32
+    assert 'label="Pes2026"' in z.read("m.xml").decode()
 
 
 @pytest.mark.parametrize("colado", ["registros.ISO", "registros.zip"])

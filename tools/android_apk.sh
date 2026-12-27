@@ -1,6 +1,7 @@
 #!/bin/bash
 # Empaqueta build-android/cmake/libmain.so en un APK sin Gradle (SDK: build-tools 35, platform 35).
 #   tools/android_apk.sh [--install]              pes6.apk; con PES6_CLAVE, pes6-grupo.apk (docs/apk-de-prueba.md)
+#   tools/android_apk.sh --mod [--install]        pes6-2026.apk: la del grupo (PES6_CLAVE) con el mod (PES6_MOD) dentro y sin la ISO
 #   tools/android_apk.sh --personal [--install]   pes6-PERSONAL.apk con la ISO dentro, y el mod si se da PES6_MOD: no se comparte ni se sube
 #                                                 (docs/apk-personal.md)
 # Requiere antes: SDL3 compilado en build-android/deps/sdl-install y `cmake --build build-android/cmake --target pes6`.
@@ -12,9 +13,15 @@ JAR=$SDK/platforms/android-35/android.jar
 NDK=$SDK/ndk/27.2.12479018
 DEPS=$ROOT/build-android/deps
 OUT=$ROOT/build-android/apk
-PERSONAL= INSTALL=
-for a; do case $a in --personal) PERSONAL=1;; --install) INSTALL=1;; *) echo "PARADA: opción desconocida $a"; exit 2;; esac; done
+PERSONAL= CONMOD= INSTALL=
+for a; do case $a in --personal) PERSONAL=1;; --mod) CONMOD=1;; --install) INSTALL=1;; *) echo "PARADA: opción desconocida $a"; exit 2;; esac; done
 CLAVE=${PES6_CLAVE:-} APK=$OUT/pes6.apk LABEL=PES6 ICONO=
+[ -z "$PERSONAL" ] || [ -z "$CONMOD" ] || { echo "PARADA: --personal y --mod no van juntas"; exit 2; }
+if [ -n "$PERSONAL$CONMOD" ] && [ -n "${PES6_MOD:-}" ]; then
+    # sin -q: grep saldría antes y pipefail daría por malo un .zip bueno
+    [ -f "$PES6_MOD" ] && unzip -l "$PES6_MOD" | grep 'partida\.bin' >/dev/null || { echo "PARADA: PES6_MOD debe ser la ruta del .zip del mod"; exit 1; }
+    ICONO=$ROOT/recomp/android/res-2026
+fi
 if [ -n "$PERSONAL" ]; then
     # Archivo de clave propio, para apagarla sin tocar la del grupo. La ISO solo entra por aquí.
     CLAVE=$ROOT/build-android/clave-personal.txt APK=$OUT/pes6-PERSONAL.apk LABEL="PES6 PERSONAL"
@@ -22,13 +29,15 @@ if [ -n "$PERSONAL" ]; then
     [ -f "$CLAVE" ] || { echo "PARADA: falta $CLAVE"; exit 1; }
     ! cmp -s "$CLAVE" "$ROOT/build-android/clave.txt" || { echo "PARADA: la clave personal es la del grupo"; exit 1; }
     [ -f "${PES6_ISO:-}" ] || { echo "PARADA: PES6_ISO debe ser la ruta de la ISO"; exit 1; }
-    if [ -n "${PES6_MOD:-}" ]; then
-        # sin -q: grep saldría antes y pipefail daría por malo un .zip bueno
-        [ -f "$PES6_MOD" ] && unzip -l "$PES6_MOD" | grep 'partida\.bin' >/dev/null || { echo "PARADA: PES6_MOD debe ser la ruta del .zip del mod"; exit 1; }
-        ICONO=$ROOT/recomp/android/res-2026 LABEL=Pes2026
+    if [ -n "${PES6_MOD:-}" ]; then LABEL=Pes2026
     else echo "AVISO: sin PES6_MOD, esta APK no lleva el mod"; fi
     [ "$(wc -c < "$PES6_ISO")" -lt 4000000000 ] || { echo "PARADA: la ISO no cabe en una APK (tope de 4 GB)"; exit 1; }
-elif [ -n "${PES6_ISO:-}${PES6_MOD:-}" ]; then echo "PARADA: la ISO y el mod solo van en la APK --personal"; exit 1
+elif [ -n "${PES6_ISO:-}" ]; then echo "PARADA: la ISO solo va en la APK --personal"; exit 1
+elif [ -n "$CONMOD" ]; then
+    [ -n "${PES6_MOD:-}" ] && [ -f "$CLAVE" ] || { echo "PARADA: --mod necesita PES6_MOD y PES6_CLAVE"; exit 1; }
+    ! cmp -s "$CLAVE" "$ROOT/build-android/clave-personal.txt" || { echo "PARADA: la clave personal no va en una APK que se comparte"; exit 1; }
+    APK=$OUT/pes6-2026.apk LABEL=Pes2026
+elif [ -n "${PES6_MOD:-}" ]; then echo "PARADA: el mod solo va con --mod o --personal"; exit 1
 elif [ -n "$CLAVE" ]; then APK=$OUT/pes6-grupo.apk
 fi
 rm -rf "$OUT/stage" && mkdir -p "$OUT/stage/classes" "$OUT/stage/lib/arm64-v8a"
@@ -64,12 +73,12 @@ cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/li
 if [ -n "$PERSONAL" ]; then  # sin comprimir y después de aapt2, que la cargaría entera en memoria
     ln -s "$(cd "$(dirname "$PES6_ISO")" && pwd)/$(basename "$PES6_ISO")" "$OUT/stage/assets/pes6.iso"
     (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6.iso)
-    if [ -n "${PES6_MOD:-}" ]; then
-        cp "$PES6_MOD" "$OUT/stage/assets/pes6-2026.zip"
-        (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6-2026.zip)
-    fi
 # sin -q: grep saldría antes, unzip fallaría por la tubería rota y pipefail daría por buena la APK
 elif unzip -l "$OUT/stage/base.apk" | grep -i 'assets/.*\.\(iso\|zip\)' >/dev/null; then echo "PARADA: hay una ISO o un mod en una APK que se comparte"; exit 1
+fi
+if [ -n "$PERSONAL$CONMOD" ] && [ -n "${PES6_MOD:-}" ]; then
+    cp "$PES6_MOD" "$OUT/stage/assets/pes6-2026.zip"
+    (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6-2026.zip)
 fi
 
 KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
