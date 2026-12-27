@@ -11,7 +11,6 @@ import android.system.Os;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -118,10 +117,11 @@ final class Ajustes {
         if (!traeMod(a)) return null;
         LinearLayout row = Estilo.panel(a, "PES 2026");
         Interruptor s = new Interruptor(a, mod(a));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 200), Estilo.dp(a, 48));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 210), Estilo.dp(a, 48));
         p.gravity = Gravity.CENTER_HORIZONTAL;
         row.addView(s, p);
-        TextView t = Estilo.texto(a, "", 12.5f, Estilo.INK, false);
+        TextView t = Estilo.texto(a, "", 15.5f, Estilo.INK, false);
+        t.setTextScaleX(.8f);
         t.setGravity(Gravity.CENTER);
         t.setPadding(Estilo.dp(a, 6), 0, Estilo.dp(a, 6), Estilo.dp(a, 4));
         row.addView(t);
@@ -156,7 +156,7 @@ final class Ajustes {
             Estilo.ayuda(a, ayudaEscala(ESCALAS[i]));
         }));
         LinearLayout voices = Estilo.fila(a, Idioma.t("Relatos", "Commentary"), 150);
-        TextView soon = Estilo.texto(a, Idioma.t("Próximamente.", "Coming soon."), 16, 0xFF6E6A66, false);
+        TextView soon = Estilo.texto(a, Idioma.t("Próximamente.", "Coming soon."), 19, 0xFF6E6A66, false);
         soon.setPadding(Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14));
         voices.addView(soon);
         box.addView(voices);
@@ -170,20 +170,15 @@ final class Ajustes {
         credito(a, box, Idioma.t("Recompilación de PS2", "PS2 recompilation"), Idioma.t("PS2Recomp, de ran-j y colaboradores.", "PS2Recomp, by ran-j and contributors."));
         credito(a, box, "PES6 recomp", Idioma.t("pes6-recomp, de kilnan.", "pes6-recomp, by kilnan."));
         credito(a, box, Idioma.t("Textos HD", "HD text"), Idioma.HD_TEXT);
-        TextView author = Estilo.contorno(a, Idioma.t("Port creado por Haveni", "Port created by Haveni"), 18, Estilo.WHITE);
-        FrameLayout foot = new FrameLayout(a);  // la firma al centro y Volver a la izquierda, en la misma línea
-        foot.setBackground(Estilo.pestana(a, Estilo.dp(a, 250)));
-        foot.addView(Estilo.boton(a, Idioma.t("Volver", "Back"), true, v -> back.run()),
-                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.TOP));
-        foot.setPadding(0, 0, 0, Estilo.dp(a, 6));
-        foot.addView(author, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        box.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(Estilo.boton(a, Idioma.t("Volver", "Back"), true, v -> back.run()));
+        Estilo.firma(a, Idioma.t("Port creado por Haveni", "Port created by Haveni"));
     }
 
     private static void credito(Activity a, LinearLayout box, String title, String body) {
-        LinearLayout row = Estilo.fila(a, title, 200);
-        TextView t = Estilo.texto(a, body, 16, Estilo.INK, false);
+        LinearLayout row = Estilo.fila(a, title, 220);
+        TextView t = Estilo.texto(a, body, 18, Estilo.INK, false);
         t.setPadding(Estilo.dp(a, 14), Estilo.dp(a, 9), Estilo.dp(a, 10), Estilo.dp(a, 9));
+        t.setTextScaleX(.86f);
         row.addView(t);
         box.addView(row);
     }

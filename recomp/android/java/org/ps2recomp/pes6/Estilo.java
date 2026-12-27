@@ -18,6 +18,7 @@ import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,15 +28,16 @@ import java.util.function.IntConsumer;
 /**
  * Pantallas propias (aviso, comentarios, ajustes, primer inicio) con las piezas de los menús de PES6: título blanco con borde negro, paneles
  * grises de marco azul, opciones en píldora con la elegida en amarillo, franja de ayuda gris y banda negra. Todo se dibuja aquí en 448
- * líneas (Pantalla); no usa imágenes ni letras del juego.
+ * líneas (Pantalla). La letra es la de PES6 HD Text (tools/letra_hd.py): Mod PES6 HD Text Original creado por PityCharly.
  */
 final class Estilo {
 
     static final int GOLD = 0xFFE3BC2C, INK = 0xFF1A1A1A, WHITE = 0xFFFFFFFF;
     private static final int NAVY = 0xFF3C5679, GREY = 0xFFB4B6B6, PILL = 0xFFB8C1C1, CURSOR = 0xFFD8C35C;
-    private static final Typeface FONT = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
-    private static final String AYUDA = "ayuda";
+    private static final String AYUDA = "ayuda", CENTRO = "centro";
+
+    private static Typeface font;
 
     private Estilo() {}
 
@@ -54,8 +56,8 @@ final class Estilo {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(a, 40), 0, dp(a, 40), 0);
         top.setBackgroundColor(0xFF323332);
-        top.addView(contorno(a, title, 19, WHITE), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        top.addView(contorno(a, side, 14, CURSOR));
+        top.addView(contorno(a, title, 23, WHITE), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        top.addView(contorno(a, side, 17, CURSOR));
         page.addView(top, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 36)));
         page.addView(linea(a, 0xFFE5AF50), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 1.5f)));
 
@@ -67,17 +69,24 @@ final class Estilo {
         center.addView(box, new LinearLayout.LayoutParams(Math.min(dp(a, 720), m.widthPixels), LayoutParams.WRAP_CONTENT));
         ScrollView scroll = new ScrollView(a);
         scroll.setFillViewport(true);
-        scroll.setBackground(new BitmapDrawable(a.getResources(), Fondo.de(Math.max(m.widthPixels, m.heightPixels), Math.min(m.widthPixels, m.heightPixels))));
+        FrameLayout middle = new FrameLayout(a);
+        middle.setTag(CENTRO);
+        middle.setBackground(new BitmapDrawable(a.getResources(), Fondo.de(Math.max(m.widthPixels, m.heightPixels), Math.min(m.widthPixels, m.heightPixels))));
         scroll.addView(center);
-        page.addView(scroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        middle.addView(scroll);
+        page.addView(middle, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
 
         page.addView(linea(a, 0xFF000000), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 2)));
-        TextView bottom = texto(a, help, 14, INK, false);
+        TextView bottom = texto(a, help, 16, INK, false);
         bottom.setGravity(Gravity.CENTER);
         bottom.setTag(AYUDA);
         bottom.setBackground(degradado(0xFFC2C2C2, 0xFFA9A9A9));
         page.addView(bottom, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 24)));
         page.addView(linea(a, 0xFF000000), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(a, 14)));
+        page.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, or, ob) -> {  // con el teclado abierto, el lugar es para el texto
+            int show = page.getPaddingBottom() > page.getHeight() / 4 ? View.GONE : View.VISIBLE;
+            if (top.getVisibility() != show) page.post(() -> { top.setVisibility(show); bottom.setVisibility(show); });
+        });
         Pantalla low = new Pantalla(a);
         low.addView(page);
         a.setContentView(low);
@@ -93,6 +102,7 @@ final class Estilo {
             @Override
             protected void onDraw(Canvas c) {
                 Paint p = getPaint();
+                float thin = p.getStrokeWidth();
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeJoin(Paint.Join.ROUND);
                 p.setStrokeWidth(edge);
@@ -101,7 +111,8 @@ final class Estilo {
                 p.setColor(0xFF000000);
                 getLayout().draw(c);
                 c.restore();
-                p.setStyle(Paint.Style.FILL);
+                p.setStyle(Paint.Style.FILL_AND_STROKE);
+                p.setStrokeWidth(thin);
                 super.onDraw(c);
             }
         }, s, size, color, false);
@@ -109,21 +120,25 @@ final class Estilo {
         return t;
     }
 
-    private static TextView letra(Activity a, TextView t, String s, float size, int color, boolean bold) {
+    /** size es el alto de la letra del juego, de borde a borde; bold la engorda un poco. */
+    static <T extends TextView> T letra(Activity a, T t, String s, float size, int color, boolean bold) {
+        if (font == null) font = Typeface.createFromAsset(a.getAssets(), "letra_hd.ttf");
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setTypeface(bold ? Typeface.create(FONT, Typeface.BOLD) : FONT);
-        t.setTextScaleX(1.1f);  // la imagen de la PS2 se estira a lo ancho
-        t.setLetterSpacing(.015f);
+        t.setTypeface(font);
+        t.setIncludeFontPadding(false);
+        t.getPaint().setStyle(Paint.Style.FILL_AND_STROKE);
+        t.getPaint().setStrokeWidth(t.getTextSize() * (bold ? .035f : .02f));
         return t;
     }
 
     /** Un panel del juego: cabecera azul y el texto sobre gris. El texto es el segundo hijo. */
     static LinearLayout bloque(Activity a, String title, String body) {
         LinearLayout b = panel(a, title);
-        TextView t = texto(a, body, 14, INK, false);
-        t.setPadding(dp(a, 10), dp(a, 5), dp(a, 10), dp(a, 6));
+        TextView t = texto(a, body, 17, INK, false);
+        t.setTextScaleX(.86f);  // el juego también angosta los textos largos
+        t.setPadding(dp(a, 8), dp(a, 4), dp(a, 8), dp(a, 5));
         b.addView(t);
         return b;
     }
@@ -133,32 +148,15 @@ final class Estilo {
         b.setOrientation(LinearLayout.VERTICAL);
         b.setBackground(barra(a, GREY, GREY));
         b.setPadding(dp(a, 3), dp(a, 3), dp(a, 3), dp(a, 3));
-        TextView head = texto(a, title, 14, WHITE, false);
+        TextView head = texto(a, title, 18, WHITE, false);
         head.setGravity(Gravity.CENTER);
-        head.setPadding(0, dp(a, 1), 0, dp(a, 1));
-        head.setBackground(cabecera(a));
+        head.setPadding(0, dp(a, 2), 0, dp(a, 2));
+        head.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0xFF22334D, 0xFF4B6A98, 0xFF22334D}));
         b.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         p.bottomMargin = dp(a, 6);
         b.setLayoutParams(p);
         return b;
-    }
-
-    /** Azul más claro al centro, con una casilla oscura en cada punta y línea negra abajo. */
-    private static Drawable cabecera(Activity a) {
-        GradientDrawable blue = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0xFF22334D, 0xFF4B6A98, 0xFF22334D});
-        int side = dp(a, 34), line = Math.max(1, dp(a, 1.5f));
-        return new Dibujo() {
-            @Override
-            void pintar(Canvas c, Rect r) {
-                blue.setBounds(r);
-                blue.draw(c);
-                pen.setColor(0xFF000000);
-                c.drawRect(r.left, r.bottom - line, r.right, r.bottom, pen);
-                c.drawRect(r.left + side, r.top, r.left + side + line, r.bottom, pen);
-                c.drawRect(r.right - side - line, r.top, r.right - side, r.bottom, pen);
-            }
-        };
     }
 
     static GradientDrawable degradado(int top, int bottom) { return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {top, bottom}); }
@@ -173,24 +171,29 @@ final class Estilo {
         return l;
     }
 
-    /** La pestaña negra del juego, sobre una línea a todo el ancho; lleva la firma al centro. */
-    static Drawable pestana(Activity a, int width) {
-        int line = dp(a, 3), slope = dp(a, 26);
-        return new Dibujo() {
+    /** La firma en la pestaña negra del juego, que sale de la franja de ayuda. */
+    static void firma(Activity a, String s) {
+        TextView t = contorno(a, s, 23, WHITE);
+        int slope = dp(a, 30);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(slope + dp(a, 14), dp(a, 5), slope + dp(a, 14), dp(a, 3));
+        t.setBackground(new Dibujo() {
             @Override
             void pintar(Canvas c, Rect r) {
-                float mid = r.exactCenterX(), half = width / 2f;
                 Path p = new Path();
-                p.moveTo(mid - half - slope, r.bottom);
-                p.quadTo(mid - half - slope * .4f, r.bottom - r.height() * .1f, mid - half, r.top);
-                p.lineTo(mid + half, r.top);
-                p.quadTo(mid + half + slope * .4f, r.bottom - r.height() * .1f, mid + half + slope, r.bottom);
+                p.moveTo(r.left, r.bottom);
+                p.quadTo(r.left + slope * .6f, r.bottom - r.height() * .1f, r.left + slope, r.top);
+                p.lineTo(r.right - slope, r.top);
+                p.quadTo(r.right - slope * .6f, r.bottom - r.height() * .1f, r.right, r.bottom);
                 p.close();
                 pen.setColor(0xFF000000);
                 c.drawPath(p, pen);
-                c.drawRect(r.left, r.bottom - line, r.right, r.bottom, pen);
             }
-        };
+        });
+        FrameLayout middle = a.getWindow().getDecorView().findViewWithTag(CENTRO);
+        middle.addView(t, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        t.measure(0, 0);
+        middle.getChildAt(0).setPadding(0, 0, 0, t.getMeasuredHeight());  // el contenido no queda debajo
     }
 
     private abstract static class Dibujo extends Drawable {
@@ -209,10 +212,10 @@ final class Estilo {
     }
 
     static View boton(Activity a, String s, boolean main, View.OnClickListener click) {
-        TextView t = texto(a, s, 18, INK, false);
+        TextView t = texto(a, s, 25, INK, false);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(a, 48));
-        int side = dp(a, 28);
+        int side = dp(a, 26);
         t.setPadding(side, 0, side, 0);
         t.setBackground(fondoBoton(a, main));
         return tocable(a, t, click);
@@ -248,9 +251,10 @@ final class Estilo {
         LinearLayout row = new LinearLayout(a);
         row.setBackground(barra(a, GREY, GREY));
         row.setPadding(dp(a, 3), dp(a, 3), dp(a, 3), dp(a, 3));
-        TextView head = texto(a, title, 15, WHITE, false);
+        TextView head = texto(a, title, 19, WHITE, false);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(a, 12), 0, dp(a, 6), 0);
+        head.setTextScaleX(.9f);
+        head.setPadding(dp(a, 10), 0, dp(a, 4), 0);
         head.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0xFF4B6A98, 0xFF22334D}));
         row.addView(head, new LinearLayout.LayoutParams(dp(a, titleDp), LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);

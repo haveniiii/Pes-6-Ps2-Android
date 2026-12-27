@@ -41,6 +41,7 @@ javac -nowarn -source 11 -target 11 -classpath "$JAR" -d "$OUT/stage/classes" \
 
 # Registros (docs/registros.md): el certificado y las direcciones de tu servidor; la versión ubica cada fallo.
 mkdir -p "$OUT/stage/assets"
+cp "$ROOT/recomp/fonts/letra_hd.ttf" "$OUT/stage/assets/"  # letra de los menús de la app
 if [ -f "$ROOT/recomp/android/assets/registros.crt" ]; then cp "$ROOT"/recomp/android/assets/registros.* "$OUT/stage/assets/"
 else echo "AVISO: sin recomp/android/assets/registros.crt, esta APK no envía registros"; fi
 echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_party/PS2Recomp" describe --always --dirty=-mod 2>/dev/null || echo x)" \

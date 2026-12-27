@@ -9,6 +9,8 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -74,16 +76,17 @@ final class Aviso {
         edit.setGravity(Gravity.TOP);
         edit.setMinLines(3);
         edit.setMaxLines(5);
-        edit.setTextSize(16);
-        edit.setTextColor(Estilo.INK);
         edit.setHintTextColor(0xFF6E6A66);
         edit.setHint(Idioma.t("¿Qué pasó y en qué parte del juego?", "What happened, and where in the game?"));
         edit.setBackground(Estilo.barra(a, 0xFFFFFFFF, 0xFFE4E5E3));
         edit.setPadding(Estilo.dp(a, 12), Estilo.dp(a, 10), Estilo.dp(a, 12), Estilo.dp(a, 10));
-        edit.setText(draft);
+        Estilo.letra(a, edit, draft, 19, Estilo.INK, false);
+        edit.setTextScaleX(.9f);
+        edit.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);  // sin el editor a pantalla completa de Android
+        a.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         edit.setSelection(draft.length());
         box.addView(edit, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        TextView count = Estilo.texto(a, draft.length() + " / " + MAX, 13, Estilo.INK, true);
+        TextView count = Estilo.texto(a, draft.length() + " / " + MAX, 16, Estilo.INK, true);
         count.setGravity(Gravity.END);
         box.addView(count, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         edit.addTextChangedListener(new TextWatcher() {

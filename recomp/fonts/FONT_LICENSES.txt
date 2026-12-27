@@ -45,3 +45,6 @@ HD_wide.bin              Revalia (*)               SIL OFL 1.1 (OFL_revalia.txt)
 
 (*) The original name is a Reserved Font Name, so the modified version has a different name.
 These files are modified versions (redrawn for PES6) and are not the original fonts.
+
+letra_hd.ttf: HD_original_font.bin (Roboto, Apache 2.0) turned into a TTF for the app menus by tools/letra_hd.py.
+Mod PES6 HD Text Original creado por PityCharly.

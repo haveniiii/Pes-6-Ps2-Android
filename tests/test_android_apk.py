@@ -17,6 +17,8 @@ def repo(tmp_path):
     (r / "tools").mkdir(parents=True)
     shutil.copy(ROOT / "tools/android_apk.sh", r / "tools")
     shutil.copytree(ROOT / "recomp/android", r / "recomp/android")
+    (r / "recomp/fonts").mkdir()
+    shutil.copy(ROOT / "recomp/fonts/letra_hd.ttf", r / "recomp/fonts")
     deps, sdk = r / "build-android/deps", tmp_path / "sdk"
     ndk = sdk / "ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64"
     for f in (deps / "SDL3-x/android-project/app/src/main/java/org/libsdl/app/A.java", deps / "sdl-install/lib/libSDL3.so", deps.parent / "cmake/libmain.so",
@@ -58,7 +60,7 @@ def test_grupo_sin_iso(repo):
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_AVISO="1")
     assert code == 0, out
     apk = repo.out / "pes6-grupo.apk"
-    assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/aviso.txt" in names(apk)
+    assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/aviso.txt" in names(apk) and "assets/letra_hd.ttf" in names(apk)
     assert 'label="PES6"' in zipfile.ZipFile(apk).read("m.xml").decode()
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_ISO=repo.iso)
     assert code != 0 and "solo van en la APK --personal" in out

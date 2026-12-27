@@ -21,4 +21,7 @@ versiones anteriores de la app). Detalle en [mods.md](mods.md). La resolución n
 
 Imita los menús de PES6 en PS2, a partir de capturas del juego corriendo: título blanco con borde negro, paneles grises de marco azul, opciones en
 píldora con la elegida en amarillo, fondo del modo edición y franja de ayuda. `Pantalla.java` dibuja todo en 448 líneas y lo agranda suavizado.
-Las piezas están en `Estilo.java` y el fondo en `Fondo.java`; no hay imágenes ni letras del juego.
+Las piezas están en `Estilo.java` y el fondo en `Fondo.java`; no hay imágenes del juego.
+
+La letra es la del mod PES6 HD Text, `recomp/fonts/letra_hd.ttf`. La genera `tools/letra_hd.py` desde `HD_original_font.bin`, con el ancho y la
+separación medidos en una captura del juego. Mod PES6 HD Text Original creado por PityCharly.
