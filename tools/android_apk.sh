@@ -68,7 +68,7 @@ if [ -n "$ICONO" ]; then cp -R "$ICONO/." "$OUT/stage/res/"; fi  # el ícono con
 cp "${PES6_LIBMAIN:-$ROOT/build-android/cmake/libmain.so}" "$DEPS/sdl-install/lib/libSDL3.so" \
    "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
    "$OUT/stage/lib/arm64-v8a/"
-"$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" "$OUT/stage/lib/arm64-v8a/libmain.so"
+"$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" "$OUT/stage/lib/arm64-v8a/"*.so  # sin las rutas de este computador
 (cd "$OUT/stage" && zip -q base.apk classes.dex && zip -q -r base.apk lib)
 if [ -n "$PERSONAL" ]; then  # sin comprimir y después de aapt2, que la cargaría entera en memoria
     ln -s "$(cd "$(dirname "$PES6_ISO")" && pwd)/$(basename "$PES6_ISO")" "$OUT/stage/assets/pes6.iso"
@@ -81,11 +81,19 @@ if [ -n "$PERSONAL$CONMOD" ] && [ -n "${PES6_MOD:-}" ]; then
     (cd "$OUT/stage" && zip -q -0 base.apk assets/pes6-2026.zip)
 fi
 
-KS=$ROOT/build-android/debug.keystore  # clave de depuración local, no va a git
+# La firma propia vive fuera del repo. cambio-de-firma.bin prueba que viene de la de depuración: así se instala encima de las APK
+# anteriores sin borrar nada (Android 9 o más nuevo, que es más de lo que pide la app). Al revés no se puede volver.
+FIRMA=${PES6_FIRMA:-$HOME/.config/pes6/firma}
+KS=$ROOT/build-android/debug.keystore
+if [ -f "$FIRMA/pes6.keystore" ]; then
+    SIGN=(--ks "$FIRMA/pes6.keystore" --ks-pass "file:$FIRMA/contrasena.txt" --lineage "$FIRMA/cambio-de-firma.bin" --rotation-min-sdk-version 28 --v2-signing-enabled false)
+elif [ -n "$PERSONAL$CLAVE" ]; then echo "PARADA: falta la firma en $FIRMA; sin ella no se instala encima de las APK ya entregadas"; exit 1
+else SIGN=(--ks "$KS" --ks-pass pass:android --key-pass pass:android)
+fi
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 "$BT/zipalign" -f -P 16 4 "$OUT/stage/base.apk" "$APK"
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android "$APK"
+"$BT/apksigner" sign "${SIGN[@]}" "$APK"
 rm "$OUT/stage/base.apk"
 ls -lh "$APK"
 if [ -n "$INSTALL" ]; then "$SDK/platform-tools/adb" install -r "$APK"; fi

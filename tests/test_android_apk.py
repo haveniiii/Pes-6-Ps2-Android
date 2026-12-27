@@ -38,10 +38,13 @@ def repo(tmp_path):
     (tmp_path / "mi iso").mkdir()
     (tmp_path / "mi iso/juego.iso").write_bytes(b"disco" * 1000)
 
+    (tmp_path / "firma").mkdir()
+    (tmp_path / "firma/pes6.keystore").write_text("x")
+
     def run(*args, **env):
         e = {k: v for k, v in os.environ.items() if not k.startswith("PES6_")}
         p = subprocess.run(["bash", r / "tools/android_apk.sh", *args], capture_output=True, text=True,
-                           env={**e, "PATH": "%s:%s" % (tmp_path / "bin", e["PATH"]), "PES6_ANDROID_SDK": str(sdk), **env})
+                           env={**e, "PATH": "%s:%s" % (tmp_path / "bin", e["PATH"]), "PES6_ANDROID_SDK": str(sdk), "PES6_FIRMA": str(tmp_path / "firma"), **env})
         return p.returncode, p.stdout + p.stderr
     with zipfile.ZipFile(tmp_path / "mi iso/mod.zip", "w") as z:
         z.writestr("mod.txt", "nombre=x")
@@ -66,6 +69,12 @@ def test_grupo_sin_iso(repo):
     assert code != 0 and "solo va en la APK --personal" in out
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_MOD=repo.mod)
     assert code != 0 and "solo va con --mod" in out
+
+
+def test_sin_la_firma_no_sale_una_apk_que_se_entrega(repo, tmp_path):
+    (repo.build / "clave.txt").write_text("a" * 32)
+    code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_FIRMA=str(tmp_path / "nada"))
+    assert code != 0 and "falta la firma" in out
 
 
 def test_con_mod_y_sin_iso(repo):
