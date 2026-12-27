@@ -4,6 +4,7 @@
   acceso.py ver
   acceso.py nueva NOMBRE                          crea la clave que lleva la APK; se muestra una sola vez
   acceso.py poner NOMBRE ESTADO [TELÉFONO]        ESTADO: activa, sin-online o inhabilitada; TELÉFONO: como sale en `ver`
+  acceso.py version NÚMERO NOMBRE ENLACE ESPAÑOL INGLÉS    la más nueva: a las APK con un número menor les sale el aviso con ese enlace https y qué cambió
 
 Una APK sin clave no pasa por aquí. Si el archivo falta o está roto no se bloquea a nadie.
 """
@@ -18,6 +19,7 @@ from pathlib import Path
 
 ESTADOS = ("activa", "sin-online", "inhabilitada")  # de menos a más
 ARCHIVO = Path("/etc/pes6acceso/acceso.json")
+VERSION = "version.json"  # al lado de ARCHIVO
 REGISTROS = Path("registros")
 
 
@@ -53,6 +55,15 @@ class Acceso:
                 pass  # vale lo último que se leyó bien
         k = self.data.get(huella(clave))
         return k and max(k["estado"], k["telefonos"].get(huella(telefono), "activa"), key=ESTADOS.index)
+
+
+    def novedad(self, numero):
+        """Lo que se agrega a la respuesta si hay una versión más nueva que `numero`; "" si no, o si el archivo falta o está roto."""
+        try:
+            v = json.loads(self.path.with_name(VERSION).read_text())
+            return "\n" + "\n".join(v[k] for k in ("nombre", "enlace", "es", "en")) if v["numero"] > numero else ""
+        except (OSError, ValueError, KeyError, TypeError):
+            return ""
 
 
 def guardar(path, data):
@@ -93,12 +104,19 @@ def main(args, path=ARCHIVO, root=REGISTROS):
     data = cargar(path) if path.exists() else {}
     by_name = {k["nombre"]: k for k in data.values()}
     if args == ["ver"]:
+        if path.with_name(VERSION).exists():
+            v = json.loads(path.with_name(VERSION).read_text())
+            print("más nueva: %s (%d) %s" % (v["nombre"], v["numero"], v["enlace"]))
         for n, k in by_name.items():
             print("%s: %s" % (n, k["estado"]))
             for t, e in k["telefonos"].items():
                 print("  %s: %s" % (t, e))
         for t, (model, at) in telefonos(root).items():
             print("%s  %s  último registro %s" % (t, model, time.strftime("%d-%m %H:%M", time.localtime(at))))
+    elif len(args) == 6 and args[0] == "version" and re.fullmatch("[1-9][0-9]{0,5}", args[1]) and re.fullmatch("[0-9A-Za-z. -]{1,20}", args[2]) and \
+            re.fullmatch(r"https://[0-9A-Za-z.-]{1,100}/[0-9A-Za-z._~/?=&%+-]{0,200}", args[3]) and all(0 < len(t) <= 400 and t.isprintable() for t in args[4:]):
+        guardar(path.with_name(VERSION), dict(zip(("numero", "nombre", "enlace", "es", "en"), [int(args[1])] + args[2:])))
+        print("más nueva: %s (%s)" % (args[2], args[1]))
     elif len(args) == 2 and args[0] == "nueva" and re.fullmatch(r"[\w-]{1,30}", args[1]) and args[1] not in by_name:
         clave = secrets.token_hex(16)
         data[huella(clave)] = {"nombre": args[1], "estado": "activa", "telefonos": {}}

@@ -29,6 +29,7 @@
 - **Online:** public rooms or a private code, with matches played directly between phones when the network allows it.
   You only see players with the same choice of squads, so both phones load the same match.
 - **Spanish and English** app menus, chosen from the phone's language.
+- **New version notice:** on start, the app says when there is a newer version and links to it. You can close it and keep playing.
 - **Feedback from the app:** comments are kept without internet and sent later.
 
 ## Status

@@ -1,5 +1,6 @@
 """Interruptor de las APK de prueba: comando, salas y consulta de la app."""
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -76,6 +77,48 @@ def test_consulta_de_la_app(cmd, tmp_path):
     assert server.access({**ask, "clave": "f" * 32}) == 404
     assert [server.access(b) for b in (None, {}, {"clave": 1, "telefono": TEL})] == [400] * 3
     server.server_close()
+
+
+LINK = "https://ejemplo.test/carpeta/a_b-1"
+NEW = ("version", "4", "0.4", LINK, "Mejor audio.", "Better audio.")
+
+
+def test_version_nueva(cmd, tmp_path):
+    server = r.Server(("127.0.0.1", 0), r.Store(tmp_path / "d"), x.Acceso(cmd.path, iter(range(0, 100, 2)).__next__))
+    ask = {"clave": cmd.clave, "telefono": TEL}
+    assert server.access({**ask, "version": 3}) == (200, b"activa")
+    cmd(*NEW)
+    assert "0.4" in cmd("ver")
+    assert server.access(ask) == (200, b"activa")  # la 0.1 y la 0.2
+    assert [server.access({**ask, "version": n}) for n in (4, 5, "3", True)] == [(200, b"activa")] * 4
+    code, body = server.access({**ask, "version": 3})
+    assert body.decode().split("\n") == ["activa", "0.4", LINK, "Mejor audio.", "Better audio."]
+    for bad in ("{", "[]", '{"numero": 9}', '{"numero": "9"}'):
+        cmd.path.with_name(x.VERSION).write_text(bad)
+        assert server.access({**ask, "version": 3}) == (200, b"activa")
+    server.server_close()
+
+
+@pytest.mark.parametrize("i,value", [(1, "0"), (2, "0.4\n"), (3, "http://ejemplo.test/"), (3, "https://a@b/"), (4, "a\nb"), (5, "")])
+def test_version_mala_no_se_guarda(cmd, i, value):
+    with pytest.raises(SystemExit):
+        cmd(*[value if j == i else a for j, a in enumerate(NEW)])
+    assert not cmd.path.with_name(x.VERSION).exists()
+
+
+def test_la_app_lee_el_aviso(tmp_path):
+    (tmp_path / "Main.java").write_text("""package org.ps2recomp.pes6;
+public class Main { public static void main(String[] a) { for (int i = 1; i < a.length; i++) {
+    Novedad n = Novedad.leer(a[i], a[0].equals("en"));
+    System.out.println(n == null ? "nada" : n.nombre + "|" + n.enlace + "|" + n.texto); } } }""")
+    src = Path(__file__).resolve().parents[1] / "recomp/android/java/org/ps2recomp/pes6/Novedad.java"
+    subprocess.run(["javac", "-d", tmp_path, tmp_path / "Main.java", src], check=True, capture_output=True)
+    good = "activa\n0.4\n" + LINK + "\nMejor audio.\nBetter audio."
+    bad = ["activa", good.replace("https", "http"), good.replace("https", "intent"), good + "\nmás", good.replace("0.4", "<b>"), "", "activa\n\n\n\n"]
+    def go(lang):
+        return subprocess.run(["java", "-cp", tmp_path, "org.ps2recomp.pes6.Main", lang, good, *bad], check=True, capture_output=True, text=True).stdout.splitlines()
+    assert go("es") == ["0.4|" + LINK + "|Mejor audio."] + ["nada"] * len(bad)
+    assert go("en")[0] == "0.4|" + LINK + "|Better audio."
 
 
 def test_salas(cmd):

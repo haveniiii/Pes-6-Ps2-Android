@@ -3,7 +3,8 @@
 
   POST /v1/registro   el resumen en JSON (recomp/android/java/.../Resumen.java)  -> 204
   POST /v1/comentario {"telefono", "id", "texto", "apk", "marca", "modelo"}: texto libre, ver limpiar()  -> 204. Repetir un "id" no lo duplica
-  POST /v1/acceso     {"clave", "telefono"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, o 404 si no se sabe
+  POST /v1/acceso     {"clave", "telefono", "version"}: estado de una APK de prueba (acceso.py) -> 200 y el estado, más el aviso si hay
+                      una versión más nueva, o 404 si no se sabe
   POST /v1/borrar     {"telefono": id}: borra todo lo que mandó ese teléfono     -> 204
 
 Privacidad (docs/registros.md): solo se guardan los campos de CAMPOS, números o textos de una lista cerrada; el resto se
@@ -237,7 +238,8 @@ class Server(ThreadingHTTPServer):
             return 400
         with self.seen_lock:
             estado = self.acceso.estado(clave, phone)
-        return (200, estado.encode()) if estado else 404
+        numero = num(1, 10**6)(raw.get("version"))  # desde la 0.3; las anteriores no lo mandan y solo entienden el estado
+        return (200, (estado + (self.acceso.novedad(numero) if numero else "")).encode()) if estado else 404
 
     def allow(self, ip, size=0, comment=False):
         with self.seen_lock:
