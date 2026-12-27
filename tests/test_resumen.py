@@ -24,6 +24,13 @@ public class Main {
         StringBuilder frames = new StringBuilder();
         try (InputStream in = new FileInputStream(a[2])) { Resumen.pila(in, frames); } catch (IOException e) { frames.setLength(0); }
         if (a.length > 4) { System.out.print(Resumen.json(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[4])), "UTF-8"))); return; }
+        if (a[3].equals("pegada")) {
+            StringBuilder o = new StringBuilder("{\\"motivo\\":6");
+            Resumen.campo(o, "espera", Resumen.espera("user request after error: Input dispatching timed out (haveniiii. Waited 5001ms for KeyEvent)"));
+            try (BufferedReader r = new BufferedReader(new FileReader(a[1]))) { Resumen.pegada(r, o); }
+            System.out.print(o.append('}'));
+            return;
+        }
         if (a[3].equals("muestra")) {
             System.out.println(Resumen.muestra(4, 35.8f, 78, 78, true, 0, "wifi"));
             System.out.println(Resumen.muestra(34, 23.6f, 85, 71, false, 3, "wifi"));
@@ -35,7 +42,8 @@ public class Main {
 }
 """
 
-LOG = """[pes6] extrayendo "/storage/emulated/0/Android/data/x/files/haveniiii.iso" -> "/x"
+LOG = """[gs] Vulkan renderer, scale 2
+[pes6] extrayendo "/storage/emulated/0/Android/data/x/files/haveniiii.iso" -> "/x"
 [online] codigo K7M4Q2
 [net] mando 1, espero al rival
 [cuadros] dibujados/s=30.0 saltados/s=0.0 tris_descartados/cuadro=0 lentos(>25ms)=9 peor=400ms
@@ -95,7 +103,7 @@ def run(tmp_path_factory):
 def test_resumen(run):
     got = json.loads(run())
     assert got == {
-        "v": 1, "modelo": "Redmi 12", "vulkan": True, "escena": [5, 0, 0], "ultimos_fps": [30.0, 59.5, 60.0],
+        "v": 1, "modelo": "Redmi 12", "vulkan": True, "escala": 2, "escena": [5, 0, 0], "ultimos_fps": [30.0, 59.5, 60.0],
         "partidos": [{"perf": 1, "audio": 2, "fps": [59.5], "peor_ms": [33], "logica": [59.9]}],
         "red": [{"turno": 599, "ping": 31.5, "esperas": 4, "media": 0.1, "peor": 12.0, "directo": True, "separado": False},
                 {"turno": 1199, "ping": 310.0, "esperas": 40, "media": 1.25, "peor": 99.0, "directo": False, "separado": True}],
@@ -112,6 +120,36 @@ def test_bateria_que_no_calza(run):
     got = json.loads(run(tel=lines))
     assert got["equipo"][1] == {"s": 34, "bateria": 71, "cargando": False, "termico": 3, "red": "wifi"} and got["equipo"][0]["temp"] == 35.8
     assert registros.CAMPOS(got) == got
+
+
+ANR = """----- pid 4242 at 2026-12-27 12:14:01 -----
+Cmd line: org.ps2recomp.pes6 haveniiii
+
+"Signal Catcher" daemon prio=10 tid=6 Runnable
+  native: #00 pc 0000000000001111  /apex/lib64/libart.so (x+1)
+
+"main" prio=5 tid=1 Blocked
+  | group="main" sCount=1 obj=0x72 self=0x7b
+  at org.libsdl.app.SDLJoystickHandler.getJoystick(SDLControllerManager.java:345)
+  - waiting to lock <0x0a> (a org.libsdl.app.SDLJoystickHandler) held by thread 23
+  at android.view.View.dispatch(View.java:9)
+
+"SDLThread" prio=5 tid=22 Native
+  native: #00 pc 000000000004dfbc  /data/app/~~haveniiii==/lib/arm64/libmain.so (???)
+  at org.libsdl.app.SDLActivity.nativeRunMain(Native method)
+
+"hilo de haveniiii" prio=5 tid=23 Waiting
+  at java.lang.Object.wait(Native method)
+"""
+
+
+def test_app_que_no_responde(run):
+    got = json.loads(run(tel=ANR, model="pegada"))
+    assert got == {"motivo": 6, "espera": "tecla", "hilos": [
+        {"hilo": "main", "estado": "Blocked", "pila": ["org.libsdl.app.SDLJoystickHandler.getJoystick:345", "android.view.View.dispatch:9"]},
+        {"hilo": "SDLThread", "estado": "Native", "pila": ["libmain.so+000000000004dfbc", "org.libsdl.app.SDLActivity.nativeRunMain"]},
+        {"hilo": "otro", "estado": "Waiting", "pila": ["java.lang.Object.wait"]}]}
+    assert registros.CAMPOS({"cierre": got}) == {"cierre": got}
 
 
 def test_nada_privado(run):

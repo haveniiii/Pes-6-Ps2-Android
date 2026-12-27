@@ -5,7 +5,7 @@ Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
 
 | Se envía | Nunca se envía |
 |---|---|
-| Escena, motivo y señal del cierre; biblioteca y posición de cada llamada | Nombre propio o del rival, IP, códigos de partida |
+| Escena, motivo y señal del cierre; biblioteca, clase y posición de cada llamada; escala (x1, x2, x4) | Nombre propio o del rival, IP, códigos de partida |
 | Fps, peor cuadro, velocidad de la lógica y cortes de audio, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
 | Temperatura, batería y estado térmico cada 30 s | Botones pulsados, capturas, líneas del registro |
 | Ping, esperas, directo o por el servidor, cortes; WiFi o datos | |
@@ -24,6 +24,8 @@ Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
 
 Sin `registros.crt`, `tools/android_apk.sh` avisa y la APK no pregunta ni envía. `apk` es el commit de este repo y el del runtime. Para
 convertir una `pila` en funciones hace falta el `libmain.so` sin recortar de esa misma APK (`llvm-symbolizer`).
+Un cierre con `motivo` 6 es que la app no respondía por 5 s: `espera` dice qué esperaba Android y `hilos` dónde estaban la pantalla (`main`) y
+el juego (`SDLThread`). `escala` y esos dos necesitan el `server/registros.py` nuevo en el VPS; el anterior los descarta y guarda el resto.
 `apk` es la versión con la que se jugó, anotada al empezar la sesión; "anterior" si venía de una APK que no la anotaba (0.2 o antes).
 En la 0.2 y anteriores no valen `temp`, `bateria` ni `cargando` del Redmi: Android le dio a la app siempre 23,6 grados y 85 %. Desde la
 siguiente el nivel sale del medidor, y si el aviso no calza con él, la muestra va sin `temp`.

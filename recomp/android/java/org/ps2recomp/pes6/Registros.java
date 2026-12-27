@@ -84,10 +84,10 @@ final class Registros {
         if (prefs(a).contains("permiso") || !disponible(a)) { then.run(); return; }
         new AlertDialog.Builder(a)
                 .setTitle(Idioma.t("¿Enviar registros para mejorar el juego?", "Send logs to improve the game?"))
-                .setMessage(Idioma.t("Se envían errores, fps, temperatura, batería, calidad de la conexión y el modelo del teléfono, con un "
+                .setMessage(Idioma.t("Se envían errores, fps, resolución elegida, temperatura, batería, calidad de la conexión y el modelo del teléfono, con un "
                         + "número al azar.\n\nNunca se envían tu nombre, tu IP, tu ubicación, tus partidas ni lo que pulsas. Se borran "
                         + "a los 30 días.\n\nPuedes cambiarlo o borrarlos en la rueda de ajustes, REGISTROS.",
-                        "They include errors, fps, temperature, battery, connection quality and the phone model, with a random "
+                        "They include errors, fps, chosen resolution, temperature, battery, connection quality and the phone model, with a random "
                         + "number.\n\nYour name, IP, location, saved games and button presses are never sent. Logs are deleted after "
                         + "30 days.\n\nYou can change this or delete them from the settings wheel, LOGS."))
                 .setCancelable(false)
@@ -328,6 +328,14 @@ final class Registros {
                 } catch (IOException | RuntimeException e) {
                     Log.w(TAG, "informe del cierre: " + e);
                 }
+            if (x.getReason() == ApplicationExitInfo.REASON_ANR) {
+                Resumen.campo(frames, "espera", Resumen.espera(x.getDescription()));
+                try (InputStream in = x.getTraceInputStream()) {
+                    if (in != null) Resumen.pegada(new BufferedReader(new java.io.InputStreamReader(in, StandardCharsets.UTF_8)), frames);
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "traza del cierre: " + e);
+                }
+            }
             out.append(frames).append('}');
         }
     }

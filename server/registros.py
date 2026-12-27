@@ -83,9 +83,12 @@ COUNT, MS, FPS = num(0, 2**32), num(0, 1e7), num(0, 1000)
 CAMPOS = group({
     "v": num(1, 99), "sesion": text(r"[0-9a-f]{16}"), "tipo": text("juego|online"),
     "apk": text(r"[0-9A-Za-z._+-]{1,60}"), "marca": text(r"[\w .+()-]{1,40}"), "modelo": text(r"[\w .+()-]{1,40}"),
-    "android": num(1, 999), "dur_s": COUNT, "vulkan": flag, "escena": many(num(0, 2**32), 3),
+    "android": num(1, 999), "dur_s": COUNT, "vulkan": flag, "escala": num(1, 8), "escena": many(num(0, 2**32), 3),
     "cierre": group({"motivo": num(0, 99), "senal": num(-999, 999),
-                     "pila": many(group({"lib": text(r"[\w.+-]{1,60}\.so"), "pc": text("[0-9a-f]{1,16}")}), 32)}),
+                     "pila": many(group({"lib": text(r"[\w.+-]{1,60}\.so"), "pc": text("[0-9a-f]{1,16}")}), 32),
+                     "espera": text("sin-ventana|tecla|toque|otro"),  # la app no respondía: qué esperaba Android y dónde estaba cada hilo
+                     "hilos": many(group({"hilo": text("main|SDLThread|otro"), "estado": text("[A-Za-z]{1,20}"),
+                                          "pila": many(text(r"[A-Za-z0-9_.$+:-]{1,120}"), 24)}), 4)}),
     "partidos": many(group({"fps": many(FPS, 720), "peor_ms": many(MS, 720), "logica": many(FPS, 720), "perf": COUNT, "audio": COUNT}), 20),
     "ultimos_fps": many(FPS, 24),
     "red": many(group({"turno": COUNT, "ping": MS, "esperas": COUNT, "media": MS, "peor": MS, "directo": flag, "separado": flag}), 400),

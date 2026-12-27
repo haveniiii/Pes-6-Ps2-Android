@@ -19,6 +19,7 @@ final class Resumen {
 
     private static final int MAX_PARTIDOS = 20, MAX_VENTANAS = 720, MAX_RED = 400, MAX_EQUIPO = 400, ULTIMOS = 24;
     private static final String N = "(\\d{1,10}(?:\\.\\d{1,3})?)";
+    private static final Pattern ESCALA = Pattern.compile("\\[gs\\] Vulkan renderer, scale ([1-8])\\b");
     static final Pattern ESCENA = Pattern.compile("\\[pes6\\] escena (\\d{1,10})/(\\d{1,10})/(\\d{1,10})");
     private static final Pattern LOGICA = Pattern.compile("\\[pes6\\] logica/s=" + N);
     private static final Pattern CUADROS = Pattern.compile("\\[cuadros\\] dibujados/s=" + N + ".*peor=" + N + "ms");
@@ -61,7 +62,7 @@ final class Resumen {
         List<Partido> partidos = new ArrayList<>();
         List<String> red = new ArrayList<>(), ultimos = new ArrayList<>();
         Partido actual = null;
-        String escena = null, fin = null, corte = null;
+        String escena = null, fin = null, corte = null, escala = null;
         boolean vulkan = true;
         for (String s; (s = log.readLine()) != null; ) {
             if (s.indexOf('[') < 0) continue;
@@ -97,8 +98,10 @@ final class Resumen {
             } else if (s.contains("[online]")) {
                 if ((m = FIN.matcher(s)).find()) fin = m.group(1);
             } else if (s.contains("[gs] Vulkan no disponible")) vulkan = false;
+            else if ((m = ESCALA.matcher(s)).find()) escala = m.group(1);
         }
         out.append(",\"vulkan\":").append(vulkan);
+        if (escala != null) out.append(",\"escala\":").append(escala);
         if (escena != null) out.append(",\"escena\":").append(escena);
         lista(out, "ultimos_fps", ultimos);
         List<String> p = new ArrayList<>();
@@ -137,6 +140,48 @@ final class Resumen {
 
     private static void lista(StringBuilder out, String key, List<String> items) {
         if (!items.isEmpty()) out.append(",\"").append(key).append("\":[").append(String.join(",", items)).append(']');
+    }
+
+    // ---- dónde se quedó pegada: la traza de Android cuando la app no responde. Solo salen bibliotecas, clases y posiciones.
+
+    private static final Pattern HILO = Pattern.compile("\"(.*)\" .*\\btid=(\\d{1,9}) ([A-Za-z]{1,20}).*");
+    private static final Pattern NATIVA = Pattern.compile("\\s+native: #\\d+ pc ([0-9a-f]{1,16})\\s+(?:\\S*/)?([0-9A-Za-z_.+-]{1,60}\\.so)\\b.*");
+    private static final Pattern JAVA = Pattern.compile("\\s+at ([A-Za-z0-9_.$]{1,90})\\((?:[A-Za-z0-9_]{1,40}\\.java:(\\d{1,6})|[^)]*)\\)");
+    private static final Pattern TOMADO = Pattern.compile(".*held by thread (\\d{1,9}).*");
+
+    /** Qué esperaba Android: es la descripción del cierre reducida a una palabra. */
+    static String espera(String why) {
+        return why == null ? "otro" : why.contains("focused window") ? "sin-ventana" : why.contains("KeyEvent") ? "tecla"
+                : why.contains("MotionEvent") ? "toque" : "otro";
+    }
+
+    /** El hilo de la pantalla, el del juego y el que tiene tomado lo que espera el de la pantalla. */
+    static void pegada(BufferedReader trace, StringBuilder out) throws IOException {
+        List<String> all = new ArrayList<>(), frames = new ArrayList<>();
+        String name = null, state = null, holder = null;
+        for (int lines = 0; lines++ < 60_000 && all.size() < 4; ) {
+            String s = trace.readLine();
+            Matcher m = s == null ? null : HILO.matcher(s);
+            boolean head = m != null && m.matches();
+            if (name != null && (s == null || head || s.isEmpty())) {
+                StringBuilder one = new StringBuilder("{\"hilo\":\"" + name + "\",\"estado\":\"" + state + "\"");
+                lista(one, "pila", frames);
+                all.add(one.append('}').toString());
+                name = null;
+            }
+            if (s == null) break;
+            if (head) {
+                name = m.group(1).equals("main") || m.group(1).equals("SDLThread") ? m.group(1) : m.group(2).equals(holder) ? "otro" : null;
+                state = m.group(3);
+                frames = new ArrayList<>();
+            } else if (name != null) {
+                if (name.equals("main") && holder == null && (m = TOMADO.matcher(s)).matches()) holder = m.group(1);
+                if (frames.size() >= 24) continue;
+                if ((m = NATIVA.matcher(s)).matches()) frames.add("\"" + m.group(2) + "+" + m.group(1) + "\"");
+                else if ((m = JAVA.matcher(s)).matches()) frames.add("\"" + m.group(1) + (m.group(2) == null ? "" : ":" + m.group(2)) + "\"");
+            }
+        }
+        lista(out, "hilos", all);
     }
 
     // ---- dónde se cayó: el informe de Android (tombstone.proto) trae además memoria y rutas; solo se leen biblioteca y posición.
