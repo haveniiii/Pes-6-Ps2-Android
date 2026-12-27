@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.os.Handler;
 import android.os.Looper;
 import android.system.ErrnoException;
@@ -13,8 +12,8 @@ import android.util.Log;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
@@ -22,7 +21,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 
 /**
- * Pantalla de ajustes y créditos (docs/ajustes.md). Lo elegido llega al nativo como variables de entorno al abrir el juego: PES6_MODS y
+ * Interruptor del mod, ajustes y créditos (docs/ajustes.md). Lo elegido llega al nativo como variables de entorno al abrir el juego: PES6_MODS y
  * PS2X_GS_SCALE. env.txt manda sobre esto.
  */
 final class Ajustes {
@@ -118,24 +117,23 @@ final class Ajustes {
     /** El interruptor del mod, para la primera pantalla; null si la APK no lo trae. */
     static View interruptor(Activity a) {
         if (!traeMod(a)) return null;
-        LinearLayout row = Estilo.fila(a, "MOD PES6 2026", 150);
+        LinearLayout row = Estilo.fila(a, "PES 2026", 150);
         TextView t = Estilo.texto(a, "", 16, Estilo.INK, false);
         t.setPadding(Estilo.dp(a, 14), 0, Estilo.dp(a, 8), 0);
-        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Switch s = new Switch(new ContextThemeWrapper(a, android.R.style.Theme_Material_Light));  // con el tema de la app sale un texto diminuto
-        s.setMinHeight(Estilo.dp(a, 44));
-        s.setPadding(0, 0, Estilo.dp(a, 14), 0);
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new ColorStateList(states, new int[] {Estilo.GOLD, 0xFF8A8E90}));
-        s.setTrackTintList(new ColorStateList(states, new int[] {0xFF24427C, 0xFF6E6A66}));
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(s);
-        Runnable tell = () -> t.setText(s.isChecked() ? Idioma.t("Activado. Online ves a quienes también lo usan", "On. Online you see others who use it too") : Idioma.t("Desactivado. Online ves a quienes no lo usan", "Off. Online you see others without it"));
-        s.setChecked(mod(a));
+        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Interruptor s = new Interruptor(a, mod(a));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Estilo.dp(a, 116), Estilo.dp(a, 44));
+        p.setMargins(0, Estilo.dp(a, 4), Estilo.dp(a, 6), Estilo.dp(a, 4));
+        row.addView(s, p);
+        Runnable tell = () -> t.setText(s.isSelected() ? Idioma.t("Online: juegas con quienes también lo usan", "Online: you play others who use it too")
+                : Idioma.t("Online: juegas con quienes no lo usan", "Online: you play others without it"));
         tell.run();
-        s.setOnCheckedChangeListener((v, on) -> { guardar(a, on, escala(a)); tell.run(); });
-        s.setContentDescription("Mod PES6 2026");
-        row.setOnClickListener(v -> s.toggle());
+        row.setOnClickListener(v -> {
+            guardar(a, !s.isSelected(), escala(a));
+            s.setSelected(mod(a));
+            tell.run();
+        });
         return row;
     }
 
@@ -158,23 +156,30 @@ final class Ajustes {
             guardar(a, mod(a), ESCALAS[i]);
             Estilo.ayuda(a, ayudaEscala(ESCALAS[i]));
         }));
-        box.addView(Estilo.opciones(a, Idioma.t("RELATOS", "COMMENTARY"),
-                new String[] {Idioma.t("DEL JUEGO", "FROM THE GAME"), Idioma.t("ARCHIVO (PRONTO)", "FILE (SOON)")}, 0, null));
-        LinearLayout row = new LinearLayout(a);
-        row.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()));
-        row.addView(Estilo.boton(a, Idioma.t("CRÉDITOS", "CREDITS"), false, v -> creditos(a, () -> mostrar(a, back))));
-        box.addView(row);
+        LinearLayout voices = Estilo.fila(a, Idioma.t("RELATOS", "COMMENTARY"), 150);
+        TextView soon = Estilo.texto(a, Idioma.t("Próximamente.", "Coming soon."), 16, 0xFF6E6A66, false);
+        soon.setPadding(Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14), Estilo.dp(a, 14));
+        voices.addView(soon);
+        box.addView(voices);
+        box.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()));
     }
 
-    private static void creditos(Activity a, Runnable back) {
+    static void creditos(Activity a, Runnable back) {
         IsoActivity.atras(a, back);
         LinearLayout box = Estilo.pagina(a, Idioma.t("CRÉDITOS", "CREDITS"), "",
                 Idioma.t("Gracias a quienes hicieron posible este proyecto.", "Thanks to everyone who made this project possible."));
-        credito(a, box, Idioma.t("PORT PARA ANDROID", "ANDROID PORT"), Idioma.t("Creado por haveniiii.", "Created by haveniiii."));
         credito(a, box, Idioma.t("RECOMPILACIÓN DE PS2", "PS2 RECOMPILATION"), Idioma.t("PS2Recomp, de ran-j y colaboradores.", "PS2Recomp, by ran-j and contributors."));
         credito(a, box, "PES6 RECOMP", Idioma.t("pes6-recomp, de kilnan.", "pes6-recomp, by kilnan."));
         credito(a, box, Idioma.t("TEXTOS HD", "HD TEXT"), Idioma.HD_TEXT);
-        box.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()));
+        TextView author = Estilo.texto(a, Idioma.t("Port creado por Haveni", "Port created by Haveni"), 20, Estilo.GOLD, true);
+        author.setPadding(Estilo.dp(a, 30), Estilo.dp(a, 10), Estilo.dp(a, 30), Estilo.dp(a, 10));
+        author.setBackground(Estilo.placa(a));
+        FrameLayout foot = new FrameLayout(a);  // la firma al centro y VOLVER a la izquierda, en la misma línea
+        foot.setPadding(0, Estilo.dp(a, 8), 0, 0);
+        foot.addView(Estilo.boton(a, Idioma.t("VOLVER", "BACK"), true, v -> back.run()),
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
+        foot.addView(author, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        box.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
     private static void credito(Activity a, LinearLayout box, String title, String body) {

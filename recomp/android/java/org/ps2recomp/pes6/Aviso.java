@@ -1,11 +1,7 @@
 package org.ps2recomp.pes6;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.Intent;
-import android.graphics.BitmapFactory;
-import android.net.Uri;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -14,7 +10,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,10 +17,9 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Aviso al abrir una APK de prueba: estado, objetivo, enlace a GitHub y comentarios (docs/aviso.md). Solo si trae assets/github.png. */
+/** Aviso al abrir una APK de prueba: estado, objetivo, interruptor del mod, ajustes, comentarios y créditos (docs/aviso.md). Solo si trae assets/aviso.txt. */
 final class Aviso {
 
-    private static final String PERFIL = "https://github.com/haveniiii";
     private static final int MAX = 500;  // TEXT_MAX de server/registros.py
 
     private final Activity a;
@@ -36,7 +30,7 @@ final class Aviso {
     private Aviso(Activity a, Runnable play) { this.a = a; this.play = play; }
 
     static void mostrar(Activity a, Runnable play) {
-        try (InputStream in = a.getAssets().open("github.png")) { new Aviso(a, play).inicio(); } catch (IOException e) { play.run(); }
+        try (InputStream in = a.getAssets().open("aviso.txt")) { new Aviso(a, play).inicio(); } catch (IOException e) { play.run(); }
     }
 
     // ---------------------------------------------------------------- pantallas
@@ -45,12 +39,8 @@ final class Aviso {
         IsoActivity.atras(a, null);
         LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 PARA ANDROID", "PES6 FOR ANDROID"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "PERSONAL" : Idioma.t("VERSIÓN DE PRUEBA", "TEST VERSION"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión de prueba sigue activa.", "On start, it checks whether this test version is still active."));
-        box.addView(Estilo.bloque(a, Idioma.t("ESTADO", "STATUS"), Idioma.t(
-                "Ya se puede jugar: partidos, copas, ligas y online. Aún puede haber tirones, cierres o detalles visuales.",
-                "It is playable: matches, cups, leagues and online. There may still be stutters, crashes or visual glitches.")));
-        box.addView(Estilo.bloque(a, Idioma.t("OBJETIVO", "GOAL"), Idioma.t(
-                "Probarlo en distintos teléfonos. Juega como siempre y dinos qué falla.",
-                "Learn how it runs on different phones. Play as usual and tell us what goes wrong.")));
+        box.addView(Estilo.bloque(a, Idioma.t("ESTADO", "STATUS"), Idioma.t("Jugable.", "Playable.")));
+        box.addView(Estilo.bloque(a, Idioma.t("OBJETIVO", "GOAL"), Idioma.t("Testear rendimiento del juego y de red.", "Test game and network performance.")));
         View mod = Ajustes.interruptor(a);
         if (mod != null) box.addView(mod);
         LinearLayout row = new LinearLayout(a);
@@ -58,7 +48,7 @@ final class Aviso {
         row.addView(Estilo.boton(a, Idioma.t("JUGAR", "PLAY"), true, v -> play.run()));
         row.addView(Estilo.boton(a, Idioma.t("AJUSTES", "SETTINGS"), false, v -> Ajustes.mostrar(a, this::inicio)));
         row.addView(Estilo.boton(a, Idioma.t("ENVIAR COMENTARIO", "SEND FEEDBACK"), false, v -> comentario()));
-        row.addView(github());
+        row.addView(Estilo.boton(a, Idioma.t("CRÉDITOS", "CREDITS"), false, v -> Ajustes.creditos(a, this::inicio)));
         box.addView(row);
     }
 
@@ -122,22 +112,4 @@ final class Aviso {
     // ---------------------------------------------------------------- piezas
 
     private void decir(String s) { Toast.makeText(a, s, Toast.LENGTH_LONG).show(); }
-
-    private View github() {
-        LinearLayout b = new LinearLayout(a);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setMinimumHeight(Estilo.dp(a, 48));
-        b.setPadding(Estilo.dp(a, 14), 0, Estilo.dp(a, 18), 0);
-        b.setBackground(Estilo.barra(a, 0xFF55555C, 0xFF26262B));
-        ImageView logo = new ImageView(a);
-        try (InputStream in = a.getAssets().open("github.png")) { logo.setImageBitmap(BitmapFactory.decodeStream(in)); } catch (IOException e) { /* queda el nombre */ }
-        b.addView(logo, new LinearLayout.LayoutParams(Estilo.dp(a, 28), Estilo.dp(a, 28)));
-        TextView name = Estilo.texto(a, "haveniiii", 18, Estilo.WHITE, true);
-        name.setPadding(Estilo.dp(a, 10), 0, 0, 0);
-        b.addView(name);
-        b.setContentDescription("GitHub: haveniiii");
-        return Estilo.tocable(a, b, v -> {
-            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PERFIL))); } catch (ActivityNotFoundException e) { decir(PERFIL); }
-        });
-    }
 }

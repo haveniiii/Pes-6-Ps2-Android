@@ -107,6 +107,14 @@ final class Estilo {
         return d;
     }
 
+    /** Placa oscura con filo dorado, para la firma. */
+    static GradientDrawable placa(Activity a) {
+        GradientDrawable d = degradado(0xFF45454A, 0xFF18181B);
+        d.setCornerRadius(dp(a, 24));
+        d.setStroke(dp(a, 2), GOLD);
+        return d;
+    }
+
     private static View linea(Activity a) {
         View v = new View(a);
         v.setBackground(degradado(GOLD, 0xFF8A6A10));
@@ -141,13 +149,13 @@ final class Estilo {
         return row;
     }
 
-    /** Fila para elegir una opción. pick null: se ve apagada, salvo la marcada, y no responde. */
+    /** Fila para elegir una opción. */
     static View opciones(Activity a, String title, String[] names, int chosen, IntConsumer pick) {
         LinearLayout row = fila(a, title, 150), all = new LinearLayout(a);
         all.setPadding(dp(a, 4), dp(a, 5), dp(a, 4), dp(a, 5));
         for (int i = 0; i < names.length; i++) {
             int me = i;
-            View v = boton(a, names[i], i == chosen, pick == null ? null : x -> {
+            View v = boton(a, names[i], i == chosen, x -> {
                 for (int k = 0; k < all.getChildCount(); k++) {
                     all.getChildAt(k).setBackground(fondoBoton(a, k == me));
                     all.getChildAt(k).setSelected(k == me);
@@ -156,7 +164,6 @@ final class Estilo {
             });
             v.setPadding(0, 0, 0, 0);
             v.setSelected(i == chosen);
-            if (pick == null) { v.setClickable(false); v.setFocusable(false); v.setEnabled(false); if (i != chosen) v.setAlpha(.45f); }
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
             p.setMargins(dp(a, 4), 0, dp(a, 4), 0);
             all.addView(v, p);

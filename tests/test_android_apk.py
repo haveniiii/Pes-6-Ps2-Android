@@ -58,7 +58,7 @@ def test_grupo_sin_iso(repo):
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_AVISO="1")
     assert code == 0, out
     apk = repo.out / "pes6-grupo.apk"
-    assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/github.png" in names(apk)
+    assert not any(n.endswith(".iso") for n in names(apk)) and "assets/clave.txt" in names(apk) and "assets/aviso.txt" in names(apk)
     assert 'label="PES6"' in zipfile.ZipFile(apk).read("m.xml").decode()
     code, out = repo(PES6_CLAVE=str(repo.build / "clave.txt"), PES6_ISO=repo.iso)
     assert code != 0 and "solo van en la APK --personal" in out

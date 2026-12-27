@@ -47,7 +47,7 @@ echo "$(git -C "$ROOT" describe --always --dirty=-mod)_$(git -C "$ROOT/third_par
     > "$OUT/stage/assets/version.txt"
 
 if [ -n "$CLAVE" ]; then cp "$CLAVE" "$OUT/stage/assets/clave.txt"; fi  # APK de prueba con interruptor
-if [ -n "${PES6_AVISO:-}$PERSONAL" ]; then cp "$ROOT/recomp/android/aviso/github.png" "$OUT/stage/assets/"; fi  # aviso inicial y comentarios: docs/aviso.md
+if [ -n "${PES6_AVISO:-}$PERSONAL" ]; then echo 1 > "$OUT/stage/assets/aviso.txt"; fi  # aviso inicial y comentarios: docs/aviso.md
 
 sed "s/android:label=\"PES6\"/android:label=\"$LABEL\"/" "$ROOT/recomp/android/AndroidManifest.xml" > "$OUT/stage/AndroidManifest.xml"
 cp -R "$ROOT/recomp/android/res" "$OUT/stage/res"
