@@ -107,7 +107,7 @@ public class Pes6Activity extends SDLActivity {
 
     @Override
     protected void onPause() {
-        Registros.pausar();
+        Registros.pausar(this);
         super.onPause();
     }
 

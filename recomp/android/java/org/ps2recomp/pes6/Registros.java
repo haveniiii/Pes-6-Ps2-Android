@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -60,7 +61,8 @@ final class Registros {
     private static Handler worker;  // un solo hilo, de baja prioridad
     // Solo del hilo worker:
     private static long opened, offset;
-    private static boolean running, ended;
+    private static boolean running, ended, away;
+    private static File tel;  // el de esta sesión
     private static volatile boolean inMatch;
     private static String base, session;
     private static Tick tick;
@@ -84,10 +86,10 @@ final class Registros {
         if (prefs(a).contains("permiso") || !disponible(a)) { then.run(); return; }
         new AlertDialog.Builder(a)
                 .setTitle(Idioma.t("¿Enviar registros para mejorar el juego?", "Send logs to improve the game?"))
-                .setMessage(Idioma.t("Se envían errores, fps, resolución elegida, temperatura, batería, calidad de la conexión y el modelo y chip gráfico del teléfono, con un "
+                .setMessage(Idioma.t("Se envían errores, fps, resolución elegida, temperatura, batería, calidad de la conexión, si sales de la app en un partido y el modelo y chip gráfico del teléfono, con un "
                         + "número al azar.\n\nNunca se envían tu nombre, tu IP, tu ubicación, tus partidas ni lo que pulsas. Se borran "
                         + "a los 30 días.\n\nPuedes cambiarlo o borrarlos en la rueda de ajustes, REGISTROS.",
-                        "They include errors, fps, chosen resolution, temperature, battery, connection quality and the phone model and graphics chip, with a random "
+                        "They include errors, fps, chosen resolution, temperature, battery, connection quality, whether you leave the app during a match and the phone model and graphics chip, with a random "
                         + "number.\n\nYour name, IP, location, saved games and button presses are never sent. Logs are deleted after "
                         + "30 days.\n\nYou can change this or delete them from the settings wheel, LOGS."))
                 .setCancelable(false)
@@ -144,7 +146,9 @@ final class Registros {
             session = id;
             opened = now;
             offset = 0;
-            inMatch = ended = false;
+            inMatch = ended = away = false;
+            tel = new File(dir, name + ".tel");
+            if (name.equals("partido")) vigilarRed(c);
             if (!name.equals("pes6")) return;  // el proceso del partido solo mide: envía el del juego, al volver
             cerrar(c, "pes6.ant");
             cerrar(c, "partido.ant");
@@ -158,12 +162,44 @@ final class Registros {
         enWorker(() -> {
             if (base == null || running) return;
             running = true;
+            if (away) evento("frente");
+            away = false;
             worker.postDelayed(tick = new Tick(c), PRIMERA_MS);
         });
     }
 
-    static void pausar() {
-        enWorker(() -> running = false);
+    static void pausar(Context c) {
+        boolean on = ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isInteractive();
+        enWorker(() -> {
+            if (running) evento(on ? "fondo" : "apagada");
+            away = running;
+            running = false;
+        });
+    }
+
+    /** Del partido online: cuándo terminó. */
+    static void terminado() { enWorker(() -> evento("fin")); }
+
+    /** Lo que puede cortar un partido, con su segundo, en el .tel. En el hilo de registros. */
+    private static void evento(String what) {
+        if (tel == null) return;
+        try (FileWriter w = new FileWriter(tel, true)) {
+            w.write((SystemClock.elapsedRealtime() - opened) / 1000 + " " + what + "\n");
+        } catch (IOException e) { Log.w(TAG, "evento: " + e); }
+    }
+
+    private static void vigilarRed(Context c) {
+        ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+            private Network last;
+            private boolean lost;
+            @Override public void onAvailable(Network n) {
+                if (lost) evento("con-red");
+                else if (last != null && !n.equals(last)) evento("cambio-red");
+                last = n;
+                lost = false;
+            }
+            @Override public void onLost(Network n) { lost = true; evento("sin-red"); }
+        }, worker);
     }
 
     private static final class Tick implements Runnable {

@@ -84,7 +84,7 @@ final class Acceso {
         return Novedad.leer(answer.toString(), Idioma.t("es", "en").equals("en"));
     }
 
-    private static long version(Context c) {
+    static long version(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode(); } catch (PackageManager.NameNotFoundException e) { return 1; }
     }
 
@@ -98,7 +98,7 @@ final class Acceso {
         box.addView(Estilo.bloque(a, Idioma.t("Hay una versión nueva: ", "There is a new version: ") + n.nombre,
                 n.texto + (own ? Idioma.t("\nEsta copia personal se actualiza aparte.", "\nThis personal copy is updated separately.") : "")));
         LinearLayout row = new LinearLayout(a);
-        if (!own) row.addView(Estilo.boton(a, Idioma.t("Descargar", "Download"), true, v -> {
+        if (!own && !n.enlace.equals("-")) row.addView(Estilo.boton(a, Idioma.t("Descargar", "Download"), true, v -> {
             try {
                 a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(n.enlace)).addCategory(Intent.CATEGORY_BROWSABLE));
             } catch (ActivityNotFoundException e) {

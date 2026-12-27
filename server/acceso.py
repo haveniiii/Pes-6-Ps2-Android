@@ -4,7 +4,8 @@
   acceso.py ver
   acceso.py nueva NOMBRE                          crea la clave que lleva la APK; se muestra una sola vez
   acceso.py poner NOMBRE ESTADO [TELÉFONO]        ESTADO: activa, sin-online o inhabilitada; TELÉFONO: como sale en `ver`
-  acceso.py version NÚMERO NOMBRE ENLACE ESPAÑOL INGLÉS    la más nueva: a las APK con un número menor les sale el aviso con ese enlace https y qué cambió
+  acceso.py version NÚMERO NOMBRE ENLACE ESPAÑOL INGLÉS    la más nueva: a las APK con un número menor les sale el aviso con ese enlace https y qué cambió;
+                                                  ENLACE "-": sin botón de descarga, y la 0.3 no muestra nada
 
 Una APK sin clave no pasa por aquí. Si el archivo falta o está roto no se bloquea a nadie.
 """
@@ -114,7 +115,7 @@ def main(args, path=ARCHIVO, root=REGISTROS):
         for t, (model, at) in telefonos(root).items():
             print("%s  %s  último registro %s" % (t, model, time.strftime("%d-%m %H:%M", time.localtime(at))))
     elif len(args) == 6 and args[0] == "version" and re.fullmatch("[1-9][0-9]{0,5}", args[1]) and re.fullmatch("[0-9A-Za-z. -]{1,20}", args[2]) and \
-            re.fullmatch(r"https://[0-9A-Za-z.-]{1,100}/[0-9A-Za-z._~/?=&%+-]{0,200}", args[3]) and all(0 < len(t) <= 400 and t.isprintable() for t in args[4:]):
+            re.fullmatch(r"-|https://[0-9A-Za-z.-]{1,100}/[0-9A-Za-z._~/?=&%+-]{0,200}", args[3]) and all(0 < len(t) <= 400 and t.isprintable() for t in args[4:]):
         guardar(path.with_name(VERSION), dict(zip(("numero", "nombre", "enlace", "es", "en"), [int(args[1])] + args[2:])))
         print("más nueva: %s (%s)" % (args[2], args[1]))
     elif len(args) == 2 and args[0] == "nueva" and re.fullmatch(r"[\w-]{1,30}", args[1]) and args[1] not in by_name:

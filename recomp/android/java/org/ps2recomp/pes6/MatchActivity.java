@@ -77,6 +77,7 @@ public class MatchActivity extends Pes6Activity {
 
     /** pes6_online_match.cpp: terminó el partido; vuelve al juego que quedó en pausa. */
     public void endMatch() {
+        Registros.terminado();
         runOnUiThread(() -> {
             // El juego vive en otra tarea: si se salió a otra app durante el partido, al cerrar esta quedaría el inicio del teléfono.
             if (hasWindowFocus()) startActivity(new Intent(this, Pes6Activity.class));

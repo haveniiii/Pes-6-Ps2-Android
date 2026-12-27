@@ -28,8 +28,10 @@ final class Resumen {
     private static final Pattern PERF = Pattern.compile("\\[perf\\] .*audio_underruns=\\+(\\d{1,10})");
     private static final Pattern RED = Pattern.compile("\\[net\\] turno=(\\d{1,10}) ping=" + N + "ms esperas=(\\d{1,10})/600 espera_media=" + N
             + "ms peor=" + N + "ms (directo|por el servidor)( SEPARADOS)?");
-    private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})");
-    private static final Pattern FIN = Pattern.compile("\\[online\\] fin del partido: (fin|perdido|separado)$");
+    private static final Pattern CORTE = Pattern.compile("\\[net\\] (?:se perdio al rival|los partidos se separaron) en el turno (\\d{1,10})(?: causa=(propia|sin-contacto|callado|quieto))?");
+    private static final Pattern PARADA = Pattern.compile("\\[net\\] app detenida (\\d{1,10}) ms$");
+    private static final Pattern EVENTO = Pattern.compile("(\\d{1,9}) (fondo|apagada|frente|sin-red|con-red|cambio-red|fin)");
+    private static final Pattern FIN = Pattern.compile("\\[online\\] fin del partido: (fin|perdido|separado|mod|carga)$");
     private static final Pattern EQUIPO = Pattern.compile(
             "(\\d{1,9}) (-|-?\\d{1,3}\\.\\d) (\\d{1,3}) ([01]) (\\d) (wifi|movil|otra|sin)");
 
@@ -62,9 +64,9 @@ final class Resumen {
     /** Los campos del registro del juego, cada uno con su coma delante. */
     static void juego(BufferedReader log, StringBuilder out) throws IOException {
         List<Partido> partidos = new ArrayList<>();
-        List<String> red = new ArrayList<>(), ultimos = new ArrayList<>();
+        List<String> red = new ArrayList<>(), ultimos = new ArrayList<>(), paradas = new ArrayList<>();
         Partido actual = null;
-        String escena = null, fin = null, corte = null, escala = null, gpu = null, driver = null, mezcla = null, gpuError = null;
+        String escena = null, fin = null, corte = null, causa = null, escala = null, gpu = null, driver = null, mezcla = null, gpuError = null;
         boolean vulkan = true;
         for (String s; (s = log.readLine()) != null; ) {
             if (s.indexOf('[') < 0) continue;
@@ -96,7 +98,8 @@ final class Resumen {
                             + ",\"media\":" + numero(m.group(4)) + ",\"peor\":" + numero(m.group(5))
                             + ",\"directo\":" + m.group(6).equals("directo") + ",\"separado\":" + (m.group(7) != null) + "}");
                     if (red.size() > MAX_RED) red.remove(0);
-                } else if ((m = CORTE.matcher(s)).find()) corte = numero(m.group(1));
+                } else if ((m = CORTE.matcher(s)).find()) { corte = numero(m.group(1)); causa = m.group(2); }
+                else if ((m = PARADA.matcher(s)).find() && paradas.size() < 50) paradas.add(numero(m.group(1)));
             } else if (s.contains("[online]")) {
                 if ((m = FIN.matcher(s)).find()) fin = m.group(1);
             } else if (s.contains("[gpu]")) {
@@ -127,16 +130,21 @@ final class Resumen {
         lista(out, "partidos", p);
         lista(out, "red", red);
         if (corte != null) out.append(",\"turno_corte\":").append(corte);
+        if (causa != null) campo(out, "causa", causa);
+        lista(out, "paradas_ms", paradas);
         if (fin != null) campo(out, "fin", fin);
     }
 
-    /** Las muestras del teléfono: "segundos temperatura batería cargando térmico red" (Registros.muestra). */
+    /** Las muestras del teléfono: "segundos temperatura batería cargando térmico red" (Registros.muestra), y los avisos "segundos qué". */
     static void equipo(BufferedReader tel, StringBuilder out) throws IOException {
-        List<String> all = new ArrayList<>();
+        List<String> all = new ArrayList<>(), eventos = new ArrayList<>();
         String last = null;
         for (String s; (s = tel.readLine()) != null; ) {
             Matcher m = EQUIPO.matcher(s);
-            if (!m.matches()) continue;
+            if (!m.matches()) {
+                if ((m = EVENTO.matcher(s)).matches() && eventos.size() < 100) eventos.add("{\"s\":" + numero(m.group(1)) + ",\"que\":\"" + m.group(2) + "\"}");
+                continue;
+            }
             last = m.group(1);
             all.add("{\"s\":" + numero(last) + (m.group(2).equals("-") ? "" : ",\"temp\":" + Double.parseDouble(m.group(2))) + ",\"bateria\":" + numero(m.group(3))
                     + ",\"cargando\":" + m.group(4).equals("1") + ",\"termico\":" + m.group(5) + ",\"red\":\"" + m.group(6) + "\"}");
@@ -144,6 +152,7 @@ final class Resumen {
         if (last != null) out.append(",\"dur_s\":").append(numero(last));
         while (all.size() > MAX_EQUIPO) for (int i = all.size() - 1; i > 0; i -= 2) all.remove(i - 1);  // sesión larga: la mitad de las muestras
         lista(out, "equipo", all);
+        lista(out, "eventos", eventos);
     }
 
     private static String numero(String s) {  // JSON no admite ceros a la izquierda

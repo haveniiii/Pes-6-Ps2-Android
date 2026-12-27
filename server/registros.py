@@ -98,7 +98,8 @@ CAMPOS = group({
     "partidos": many(group({"fps": many(FPS, 720), "peor_ms": many(MS, 720), "logica": many(FPS, 720), "perf": COUNT, "audio": COUNT}), 20),
     "ultimos_fps": many(FPS, 24),
     "red": many(group({"turno": COUNT, "ping": MS, "esperas": COUNT, "media": MS, "peor": MS, "directo": flag, "separado": flag}), 400),
-    "fin": text("fin|perdido|separado"), "turno_corte": COUNT,
+    "fin": text("fin|perdido|separado|mod|carga"), "turno_corte": COUNT, "causa": text("propia|sin-contacto|callado|quieto"), "paradas_ms": many(COUNT, 50),
+    "eventos": many(group({"s": COUNT, "que": text("fondo|apagada|frente|sin-red|con-red|cambio-red|fin")}), 100),
     "equipo": many(group({"s": COUNT, "temp": num(-50, 150), "bateria": num(0, 100), "cargando": flag, "termico": num(0, 9),
                           "red": text("wifi|movil|otra|sin")}), 400),
 })

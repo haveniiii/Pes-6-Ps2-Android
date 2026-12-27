@@ -93,6 +93,8 @@ def test_version_nueva(cmd, tmp_path):
     assert [server.access({**ask, "version": n}) for n in (4, 5, "3", True)] == [(200, b"activa")] * 4
     code, body = server.access({**ask, "version": 3})
     assert body.decode().split("\n") == ["activa", "0.4", LINK, "Mejor audio.", "Better audio."]
+    cmd(*NEW[:3], "-", *NEW[4:])
+    assert server.access({**ask, "version": 3})[1].decode().split("\n")[2] == "-"
     for bad in ("{", "[]", '{"numero": 9}', '{"numero": "9"}'):
         cmd.path.with_name(x.VERSION).write_text(bad)
         assert server.access({**ask, "version": 3}) == (200, b"activa")
@@ -119,6 +121,8 @@ public class Main { public static void main(String[] a) { for (int i = 1; i < a.
         return subprocess.run(["java", "-cp", tmp_path, "org.ps2recomp.pes6.Main", lang, good, *bad], check=True, capture_output=True, text=True).stdout.splitlines()
     assert go("es") == ["0.4|" + LINK + "|Mejor audio."] + ["nada"] * len(bad)
     assert go("en")[0] == "0.4|" + LINK + "|Better audio."
+    good = "activa\n0.5\n-\nPídela.\nAsk for it."
+    assert go("es")[0] == "0.5|-|Pídela."  # sin enlace
 
 
 def test_salas(cmd):

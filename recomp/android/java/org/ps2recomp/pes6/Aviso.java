@@ -2,6 +2,7 @@ package org.ps2recomp.pes6;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -32,15 +33,32 @@ final class Aviso {
     private Aviso(Activity a, Runnable play) { this.a = a; this.play = play; }
 
     static void mostrar(Activity a, Runnable play) {
-        try (InputStream in = a.getAssets().open("aviso.txt")) { new Aviso(a, play).inicio(); } catch (IOException e) { play.run(); }
+        try (InputStream in = a.getAssets().open("aviso.txt")) { new Aviso(a, play).oficial(); } catch (IOException e) { play.run(); }
     }
 
     // ---------------------------------------------------------------- pantallas
 
+    static String autor() { return Idioma.t("Beta gratis, por haveniiii", "Free beta, by haveniiii"); }
+
+    /** Una vez por versión, antes de todo lo demás: otras páginas resuben la APK. */
+    private void oficial() {
+        SharedPreferences prefs = a.getSharedPreferences("aviso", Context.MODE_PRIVATE);
+        long version = Acceso.version(a);
+        if (prefs.getLong("oficial", 0) == version) { inicio(); return; }
+        IsoActivity.atras(a, null);
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), "", "");
+        box.addView(Estilo.bloque(a, autor(), Idioma.t("Si pagaste o la bajaste de otra página, no es oficial.",
+                "If you paid for it or downloaded it from another site, it is not official.")));
+        box.addView(Estilo.boton(a, Idioma.t("Entendido", "Got it"), true, v -> {
+            prefs.edit().putLong("oficial", version).apply();
+            inicio();
+        }));
+    }
+
     private void inicio() {
         if (Comentarios.sinVer(a)) { comentario(); return; }
         IsoActivity.atras(a, null);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "" : Idioma.t("Versión de prueba", "Test version"), Acceso.clave(a) == null ? ""
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), autor(), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión sigue activa y si hay respuestas a tus comentarios.", "On start, it checks whether this version is still active and for replies to your feedback."));
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);

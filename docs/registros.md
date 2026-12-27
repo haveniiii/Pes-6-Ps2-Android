@@ -5,6 +5,7 @@ Se apaga, o se borra lo enviado, en la rueda de ajustes, botón REGISTROS.
 
 | Se envía | Nunca se envía |
 |---|---|
+| Cuándo se sale de la app, se apaga la pantalla o se corta la red; cuánto detuvo Android la app y la causa de cada corte online | |
 | Escena, motivo y señal del cierre; biblioteca, clase y posición de cada llamada; escala (x1, x2, x4) | Nombre propio o del rival, IP, códigos de partida |
 | Fps, peor cuadro, velocidad de la lógica y cortes de audio, por partido | Ubicación, cuentas, partidas guardadas, archivos del juego |
 | Temperatura, batería y estado térmico cada 30 s | Botones pulsados, capturas, líneas del registro |

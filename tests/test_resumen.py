@@ -57,13 +57,14 @@ LOG = """[gpu] Mali-G52 MC2 vulkan=1.1.177 driver=134217728 mezcla=alterna
 [net] turno=599 ping=31.5ms esperas=4/600 espera_media=0.10ms peor=12.0ms directo
 [net] turno=1199 ping=310.0ms esperas=40/600 espera_media=1.25ms peor=99.0ms por el servidor SEPARADOS
 [pad] turno=1200 7fff Pepe 192.168.1.20
+[net] app detenida 13886 ms
 [net] los partidos se separaron en el turno 1201
 [online] fin del partido: separado
 [pes6] escena 5/0/0
 [cuadros] dibujados/s=60.0 saltados/s=0.0 tris_descartados/cuadro=0 lentos(>25ms)=0 peor=17ms
 nombre=haveniiii rival=Pepe 10.0.0.7:5001
 """
-TEL = "sesion 0123456789abcdef 4242\n4 31.5 80 0 0 wifi\n34 39.0 79 1 2 movil\n64 40.0 78 0 0 haveniiii\n"
+TEL = "sesion 0123456789abcdef 4242\n4 31.5 80 0 0 wifi\n34 39.0 79 1 2 movil\n40 fondo\n54 frente\n55 haveniiii\n64 40.0 78 0 0 haveniiii\n"
 
 
 def varint(n):
@@ -110,10 +111,16 @@ def test_resumen(run):
         "partidos": [{"perf": 1, "audio": 2, "fps": [59.5], "peor_ms": [33], "logica": [59.9]}],
         "red": [{"turno": 599, "ping": 31.5, "esperas": 4, "media": 0.1, "peor": 12.0, "directo": True, "separado": False},
                 {"turno": 1199, "ping": 310.0, "esperas": 40, "media": 1.25, "peor": 99.0, "directo": False, "separado": True}],
-        "turno_corte": 1201, "fin": "separado", "dur_s": 34,
+        "turno_corte": 1201, "paradas_ms": [13886], "eventos": [{"s": 40, "que": "fondo"}, {"s": 54, "que": "frente"}], "fin": "separado", "dur_s": 34,
         "equipo": [{"s": 4, "temp": 31.5, "bateria": 80, "cargando": False, "termico": 0, "red": "wifi"},
                    {"s": 34, "temp": 39.0, "bateria": 79, "cargando": True, "termico": 2, "red": "movil"}],
         "cierre": {"motivo": 5, "pila": [{"pc": "abc123", "lib": "libmain.so"}, {"pc": "10"}]}}
+
+
+def test_causa_del_corte(run):
+    got = json.loads(run(log="[net] se perdio al rival en el turno 6769 causa=propia\n[online] fin del partido: perdido\n"))
+    assert (got["turno_corte"], got["causa"], got["fin"]) == (6769, "propia", "perdido")
+    assert registros.CAMPOS(got) == got
 
 
 def test_bateria_que_no_calza(run):
