@@ -42,7 +42,11 @@ Necesita `IoPaths::cdVirtual` en el runtime (rama `mod-imagenes`).
 ## Comprobado el 2026-12-26
 
 - **Caras y camisetas, sin abrir el juego:** con el mod completo, los 10.141 archivos leídos así son idénticos a los de la copia del disco
-  probada en el juego, y el ejecutable también. Falta compilar la app y verlo en el juego y en el teléfono.
+  probada en el juego, y el ejecutable también.
+- **Mac, disco original y sin partida guardada:** entra en la primera apertura y en la segunda. Las dos caras comparadas de frente (Barella y
+  una ya aprobada) salen iguales píxel a píxel; bien los uniformes de PSG, Parma y dos clubes agregados (Liverpool y Newcastle). Un tiempo
+  de Madrid–Barcelona sin fallos. Sin el `.zip` vuelven los jugadores originales; disco y tarjetas quedan idénticos.
+  Faltan el segundo tiempo y el teléfono.
 
 - **Mac, mod completo (177 equipos, 4.054 jugadores):** carga, se guarda una liga con el mod puesto y vuelve a cargar, también después de
   cambiar el `.zip`. Al sacarlo vuelven los originales y la partida normal queda idéntica byte a byte.
