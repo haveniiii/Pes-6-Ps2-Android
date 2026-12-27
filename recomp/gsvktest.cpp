@@ -284,14 +284,16 @@ bool tex_t8_modulate(std::string &why) {
     }, 6u | (1u << 4) | (1u << 8));
 }
 
-bool blend_alpha(std::string &why) {
+bool blended(std::string &why, bool fba) {
     Scene ref(false), vk(true);
-    auto draw = [](Scene &s) {
+    auto draw = [fba](Scene &s) {
         s.prim(6);
         s.color(255, 0, 0);
         s.vertex(0, 0);
         s.vertex(32, 32);
+        s.gs.writeRegister(GS_REG_COLCLAMP, 1);    // without it the blend goes to the CPU
         s.gs.writeRegister(GS_REG_ALPHA_1, 0x44);  // (Cs - Cd) * As + Cd
+        s.gs.writeRegister(GS_REG_FBA_1, fba);      // the written alpha gets its MSB: 0x40 -> 0xC0
         s.prim(6u | (1u << 6));                     // ABE
         s.gs.writeRegister(GS_REG_RGBAQ, uint64_t(0) | (uint64_t(255) << 8) | (uint64_t(0x40) << 24) | (uint64_t(0x3F800000) << 32));
         s.vertex(8, 8);
@@ -299,15 +301,24 @@ bool blend_alpha(std::string &why) {
     };
     if (!runBoth(draw, ref, vk, why))
         return false;
-    const uint32_t a = ref.pixel(16, 16), b = vk.pixel(16, 16);
+    if (vk.vk->DebugGpuDrawCount() < 2)
+        return why = "the blended sprite did not reach the GPU", false;
+    const auto rgba = [](const Scene &s) { return s.backend->ReadVram(GS_PSM_CT32, kFbp * 32u, kFbw, 16, 16); };
+    const uint32_t a = rgba(ref), b = rgba(vk);
     int off = 0;
-    for (int c = 0; c < 24; c += 8)
+    // The alpha too: As, not the blend factor. With FBA only its MSB is promised (PS2X_GS_NODUAL=1).
+    if (fba && ((a ^ b) >> 31) != 0u)
+        off = 255;
+    for (int c = 0; c < (fba ? 24 : 32); c += 8)
         off = std::max(off, std::abs(int((a >> c) & 0xFF) - int((b >> c) & 0xFF)));
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "vk %06x ref %06x (max diff %d)", b, a, off);
+    std::snprintf(buf, sizeof(buf), "vk %08x ref %08x (max diff %d)", b, a, off);
     why = buf;
-    return off <= 2 && a != 0x0000FFu;
+    return off <= 2 && (a & 0xFFFFFFu) != 0x0000FFu;
 }
+
+bool blend_alpha(std::string &why) { return blended(why, false); }
+bool blend_fba(std::string &why) { return blended(why, true); }
 
 }  // namespace
 
@@ -417,7 +428,7 @@ int main(int argc, char **argv) {
         {"scissor_clip", scissor_clip}, {"zmask", zmask},
         {"read_after_draw", read_after_draw}, {"upload_over_rt", upload_over_rt},
         {"tex_ct32", tex_ct32},         {"tex_t8_modulate", tex_t8_modulate},
-        {"blend_alpha", blend_alpha},   {"render_to_texture", render_to_texture},
+        {"blend_alpha", blend_alpha},   {"blend_fba", blend_fba},   {"render_to_texture", render_to_texture},
         {"date_mask", date_mask},     {"z_off_between", z_off_between},
         {"one_texel_of_frame", one_texel_of_frame}};
     int failed = 0;
