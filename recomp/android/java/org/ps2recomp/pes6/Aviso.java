@@ -39,7 +39,7 @@ final class Aviso {
 
     private void inicio() {
         IsoActivity.atras(a, null);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "Personal" : Idioma.t("Versión de prueba", "Test version"), Acceso.clave(a) == null ? ""
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "" : Idioma.t("Versión de prueba", "Test version"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión de prueba sigue activa.", "On start, it checks whether this test version is still active."));
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
