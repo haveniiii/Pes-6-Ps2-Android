@@ -40,6 +40,8 @@ que se clasifican por posición y nunca por índice.
   desconectarlo vuelven solos (Android tarda hasta 3 s en avisar). Todo lo táctil se suelta en el cambio (`touchReset`).
 - Cuenta como mando si tiene palanca, X y círculo (`realPad`): algunos teléfonos anuncian así el lector de huellas. Si uno de esos pasa el
   filtro, tocar la pantalla trae los controles mientras ese mando no se haya usado.
+- Reporte de un tester (27-12-2026): jugó la 0.2 en una Retroid Pocket 5 y el mando integrado sirve. No detalló botones, sticks ni gatillos, y
+  la 0.2 todavía no esconde los controles táctiles.
 - SELECT, ajustes y START van arriba a la derecha.
 - La rueda de ajustes abre el editor de posiciones; se guardan en `layout.txt`.
 
