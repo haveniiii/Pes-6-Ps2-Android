@@ -1,7 +1,6 @@
 # Aviso inicial y comentarios
 
 Desde la 0.4, la primera vez que se abre cada versión sale "Beta gratis, por haveniiii" y que, si se pagó o se bajó de otra página, no es oficial.
-La misma firma queda siempre arriba a la derecha en el menú de inicio.
 
 Solo en las APK compiladas con `PES6_AVISO=1 tools/android_apk.sh`. Sale cada vez que se abre: estado del juego,
 interruptor del mod (si la APK lo trae), ajustes, "Enviar comentario" y créditos. Es independiente del interruptor (`PES6_CLAVE`) y de la ISO.

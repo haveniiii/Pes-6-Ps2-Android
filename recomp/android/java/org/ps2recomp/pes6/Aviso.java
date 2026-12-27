@@ -38,8 +38,6 @@ final class Aviso {
 
     // ---------------------------------------------------------------- pantallas
 
-    static String autor() { return Idioma.t("Beta gratis, por haveniiii", "Free beta, by haveniiii"); }
-
     /** Una vez por versión, antes de todo lo demás: otras páginas resuben la APK. */
     private void oficial() {
         SharedPreferences prefs = a.getSharedPreferences("aviso", Context.MODE_PRIVATE);
@@ -47,7 +45,7 @@ final class Aviso {
         if (prefs.getLong("oficial", 0) == version) { inicio(); return; }
         IsoActivity.atras(a, null);
         LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), "", "");
-        box.addView(Estilo.bloque(a, autor(), Idioma.t("Si pagaste o la bajaste de otra página, no es oficial.",
+        box.addView(Estilo.bloque(a, Idioma.t("Beta gratis, por haveniiii", "Free beta, by haveniiii"), Idioma.t("Si pagaste o la bajaste de otra página, no es oficial.",
                 "If you paid for it or downloaded it from another site, it is not official.")));
         box.addView(Estilo.boton(a, Idioma.t("Entendido", "Got it"), true, v -> {
             prefs.edit().putLong("oficial", version).apply();
@@ -58,7 +56,7 @@ final class Aviso {
     private void inicio() {
         if (Comentarios.sinVer(a)) { comentario(); return; }
         IsoActivity.atras(a, null);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), autor(), Acceso.clave(a) == null ? ""
+        LinearLayout box = Estilo.pagina(a, Idioma.t("PES6 para Android", "PES6 for Android"), Dentro.hay(a.getPackageCodePath(), Dentro.ISO) ? "" : Idioma.t("Versión de prueba", "Test version"), Acceso.clave(a) == null ? ""
                 : Idioma.t("Al abrir, consulta si esta versión sigue activa y si hay respuestas a tus comentarios.", "On start, it checks whether this version is still active and for replies to your feedback."));
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
