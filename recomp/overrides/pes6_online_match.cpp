@@ -88,6 +88,7 @@ int g_pressTurn = 0, g_leaving = 0;
 bool g_goBack = false;  // salir, pero desde limitReplay: aquí la red está tomada y la pantalla se quedaría esperándola
 std::atomic<bool> g_alone{false};  // el rival ya no está
 FinalUi g_final;
+bool g_chosen = false;  // ya eligieron en este final: no se vuelve a abrir hasta que el juego salga de ahí
 bool g_saved = false;  // el resultado de este partido ya está en estadisticas.txt
 Touch g_finalTouch;
 
@@ -180,8 +181,7 @@ bool finalRule(ps2x::net::PadInput (&pads)[2]) {
         const uint16_t button = EndPress::at(g_press, g_pressTurn);
         pads[0] = pads[1] = ps2x::net::PadInput{};
         pads[0].buttons = static_cast<uint16_t>(~button);
-        // El menú tarda en irse: se espera hasta 3 s para no volver a abrir el final. Si sigue ahí, se puede volver a elegir.
-        if (++g_pressTurn >= EndPress::kTurns && (!here || g_pressTurn >= EndPress::kTurns + 180)) g_press = EndMenu::Want::Choosing, g_end = EndMenu();
+        if (++g_pressTurn >= EndPress::kTurns) g_press = EndMenu::Want::Choosing, g_end = EndMenu(), g_chosen = true;
         return true;
     }
     if (!here) {
@@ -190,9 +190,10 @@ bool finalRule(ps2x::net::PadInput (&pads)[2]) {
             g_finalTouch.publish("");
             ps2x::net::sendInstead(-1);
         }
-        g_end = EndMenu();
+        g_end = EndMenu(), g_chosen = false;
         return false;
     }
+    if (g_chosen) return false;  // la elección de equipos da los mismos valores que el final: ahí manda el juego
     const int me = ps2x::net::side();
     if (!g_final.isOpen()) openFinal();
     uint16_t pad[2] = {static_cast<uint16_t>(~pads[0].buttons), static_cast<uint16_t>(~pads[1].buttons)};
