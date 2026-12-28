@@ -78,6 +78,9 @@ def drive(log, matches, note):
         return matches
     s = look()
     words = " ".join([s.title, *s.options, *s.notes])
+    if os.environ.get("PES6_SIN_SALTAR") and log.scene.startswith("8/") and not log.menu and still < 40 and not words.strip():
+        time.sleep(2)  # las escenas de cerca se ven enteras: son lo que más exige al chip gráfico
+        return matches
     note(f"escena {log.scene} reloj {log.clock} menu {log.menu} | {words[:150]}")
     if "Play again" in words:
         if matches == 1:
