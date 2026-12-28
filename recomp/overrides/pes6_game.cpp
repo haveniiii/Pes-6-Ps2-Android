@@ -2,6 +2,7 @@
 // Adaptado de we8 (recomp/overrides/we8_game.cpp). Las direcciones del SDK salen de comparar el código con el de WE8
 // (mismas librerías, 100 % de coincidencia); las que llevan [kilnan] las identificó github.com/kilnan/pes6-recomp (GPL-3.0).
 #include "game_overrides.h"
+#include "pes6_box_test.h"
 #include "pes6_camera.h"
 #include "pes6_controls.h"
 #include "pes6_kit_icon.h"
@@ -367,6 +368,7 @@ void applyPes6(PS2Runtime &runtime) {
     runtime.registerFunction(kOvlFinalize, ovlFinalizeHook);
     ps2x::state::setGameHooks({saveGameState, loadGameState});
     for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
+    runtime.registerFunction(0x134120u, &pes6::boxTest);
     const char *movies = std::getenv("PES6_MOVIES");  // 0: sin vídeo de introducción (pruebas de menús)
     if (movies && movies[0] == '0') {
         runtime.registerFunction(kMovieLoop, &leaf<ret0>);

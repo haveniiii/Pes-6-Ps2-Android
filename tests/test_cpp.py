@@ -42,6 +42,16 @@ class CppTest(unittest.TestCase):
     def test_controls(self):
         self._run("test_controls.cpp")
 
+    def test_box(self):  # la función del juego recompilada solo está en este Mac
+        gen = os.path.join(ROOT, "build", "recomp", "output", "fn_00134120_0x134120.cpp")
+        sse = os.path.join(ROOT, "build", "tools", "_deps", "sse2neon-src")
+        if not (os.path.exists(gen) and os.path.exists(sse)):
+            self.skipTest("sin código generado")
+        lib = os.path.join(ROOT, "third_party", "PS2Recomp")
+        inc = [sse, os.path.dirname(gen), os.path.join(lib, "ps2xIOP", "include"), os.path.join(lib, "ps2xRuntime", "src", "lib"),
+               os.path.join(lib, "ps2xRuntime", "src", "lib", "Kernel")]
+        self._run("test_box.cpp", std="gnu++20", libs=("-O2", "-w", "-DUSE_SSE2NEON", f'-DGEN="{gen}"', *("-I" + i for i in inc), "-Wl,-undefined,dynamic_lookup"))
+
     def test_situation(self):
         self._run("test_situation.cpp")
 

@@ -25,6 +25,8 @@ endif()
 # (3,4 % del hilo del juego en un Snapdragon 685); el NDK además activa el stack protector en todas las funciones.
 if(ANDROID)
     add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden -fno-semantic-interposition -fno-stack-protector)
+    # Solo el orden de las instrucciones, no cuáles: sirve en cualquier arm64. A73 = núcleos rápidos del Snapdragon 685.
+    add_compile_options(-mtune=cortex-a73)
     add_link_options(-Wl,-Bsymbolic)
 endif()
 
