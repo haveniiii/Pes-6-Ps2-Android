@@ -73,6 +73,8 @@ public:
         }
     }
 
+    // Fuera de la lista hasta comprobar un partido entero entre dos teléfonos con opciones distintas.
+    static constexpr bool kOptionsRow = false;
     bool wantsOptions() const { return m_options; }  // se salió para abrir las opciones del juego
 
     // Un paso por cuadro. Devuelve false cuando se sale del menú.
@@ -163,7 +165,7 @@ private:
     void every(int frames, void (Requests::*f)()) { if ((m_frame - m_since) % frames == 1) (m_r.*f)(); }
 
     bool root(const lobby::View &v, Key k) {
-        move(k, 5);
+        move(k, kOptionsRow ? 5 : 4);
         if (k == Key::Back) return false;
         if (k == Key::Ok && m_cursor == 3) { m_edit = m_name; m_edit.resize(kName, ' '); m_at = std::min(m_name.size(), kName - 1); go(Page::Name); return true; }
         if (k == Key::Ok && m_cursor == 4) { m_options = true; return false; }
@@ -176,7 +178,9 @@ private:
         }
         const char *help[] = {tr("Crea una partida y comparte el código con un amigo.", "Create a match and share the code with a friend."), tr("Escribe el código que te pasó tu amigo.", "Enter the code your friend gave you."),
                               tr("Reta a otro jugador. Solo ves a quienes tienen el mod igual que tú.", "Challenge another player. You only see players with the same mod setting."), tr("Cambia el nombre que ven los demás.", "Change the name others see."), tr("Abre las opciones del juego.", "Open the game options.")};
-        show(tr("MULTIJUGADOR", "MULTIPLAYER"), {tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name, tr("Opciones del juego", "Game options")},
+        std::vector<std::string> rows{tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name};
+        if (kOptionsRow) rows.push_back(tr("Opciones del juego", "Game options"));
+        show(tr("MULTIJUGADOR", "MULTIPLAYER"), rows,
              v.online || m_cursor >= 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
         return true;
     }

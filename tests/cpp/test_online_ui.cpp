@@ -142,7 +142,9 @@ int main() {
     CHECK(ui.tap(2, "Salas públicas")); ui.step(v, Key::Ok); ui.step(v, Key::None);
     CHECK(ui.tap(1, "Sala 2   9/16") && !ui.tap(1, "Sala 1   5/16"));  // cambió la gente, no la sala
     ui.step(v, Key::Back); ui.step(v, Key::None);
-    CHECK(!ui.wantsOptions() && ui.tap(4, "Opciones del juego") && !ui.step(v, Key::Ok) && ui.wantsOptions());
+    CHECK(!ui.wantsOptions() && ui.tap(4, "Opciones del juego") == online::Ui::kOptionsRow);
+    if (online::Ui::kOptionsRow) CHECK(!ui.step(v, Key::Ok) && ui.wantsOptions());
+    else CHECK(ui.screen().items.size() == 4);
     setenv("PES6_LANG", "en", 1);
     online::Ui en(f, "VICE");
     en.step({}, Key::None);
