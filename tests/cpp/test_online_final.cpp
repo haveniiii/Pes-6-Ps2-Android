@@ -36,6 +36,17 @@ int main() {
     CHECK(ui.step(Key::None, {Tap::Row, FinalUi::kRematch, ""}, Want::Choosing, true) == Want::Choosing);  // apagada
     CHECK(step(Key::Down, Want::Choosing, true) == Want::Choosing && step(Key::Ok, Want::Choosing, true) == Want::Leave && step(Key::Ok) == Want::Leave);
 
+    const auto over = [](int period, int home, int away, Moment::Rule extra, Moment::Rule shootout, int last = 3, bool played = false) {
+        Moment m;
+        m.period = period, m.goals[0] = home, m.goals[1] = away, m.extra = extra, m.shootout = shootout, m.lastExtra = last, m.shootoutPlayed = played;
+        return m.over();
+    };
+    const auto Unknown = Moment::Unknown, No = Moment::No, Yes = Moment::Yes;
+    CHECK(!over(0, 2, 0, No, No) && over(1, 2, 0, Unknown, Unknown) && over(1, 2, 0, Yes, Yes));  // entretiempo; alguien ganó en 90
+    CHECK(over(1, 1, 1, No, No) && !over(1, 1, 1, Yes, Yes) && !over(1, 1, 1, No, Yes) && !over(1, 1, 1, Unknown, Unknown));
+    CHECK(!over(2, 2, 1, Yes, Yes) && over(3, 2, 1, Yes, Yes) && !over(3, 1, 1, Yes, Yes) && over(3, 1, 1, Yes, No) && !over(3, 2, 1, Yes, Yes, Unknown));
+    CHECK(over(4, 1, 1, Unknown, Unknown, Unknown, true));  // tras la tanda
+
     int cross = 0, down = 0;
     for (int t = 0; t < EndPress::kTurns; ++t) {
         const uint16_t b = EndPress::at(Want::Teams, t), before = t ? EndPress::at(Want::Teams, t - 1) : 0;

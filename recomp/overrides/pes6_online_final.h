@@ -25,6 +25,25 @@ struct FinalScore {
     Played played(const std::string &rival, int day) const { return {result(), goals[side], goals[1 - side], day, rival}; }
 };
 
+// El menú del final y los de descanso son el mismo para el juego: los separa el momento del partido. Con lo que no se sabe, no es el final:
+// queda el menú del juego.
+struct Moment {
+    enum Rule { Unknown = -1, No, Yes };
+    int period = 0;             // 0 primer tiempo, 1 segundo, 2 primero del alargue; `lastExtra`, el segundo
+    int lastExtra = Unknown;    // PENDIENTE: medir cuánto vale el tiempo en curso ahí
+    int goals[2] = {};
+    bool shootoutPlayed = false;
+    Rule extra = Unknown, shootout = Unknown;  // PENDIENTE: dónde deja General Settings si hay alargue y penales
+
+    bool over() const {
+        if (shootoutPlayed) return true;
+        const bool level = goals[0] == goals[1];
+        if (period == 1) return !level || (extra == No && shootout == No);
+        if (lastExtra != Unknown && period == lastExtra) return !level || shootout == No;
+        return false;
+    }
+};
+
 class FinalUi {
 public:
     using Want = EndMenu::Want;

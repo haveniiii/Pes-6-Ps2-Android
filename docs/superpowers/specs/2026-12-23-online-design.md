@@ -232,5 +232,5 @@ Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben en
 - `pes6_online_final.h` (qué se ve y qué quiere cada uno), `pes6_online_end.h` (el acuerdo de los dos), `FinalPartido.java` (pantalla y chat).
 - Lo que viaja es la elección de cada uno, como botones que no existen en un mando. Al coincidir, los dos equipos aprietan lo mismo en el menú del juego (`EndPress`).
 - Si el rival sale o se cae estando ahí, el otro se queda viendo la pantalla.
-- **Apagado** salvo con `PES6_FINAL=1`: `atFinal()` todavía no distingue el final del entretiempo, y falta dónde queda la tanda de penales y confirmar remates, faltas, córners y posesión con un segundo partido.
+- **Apagado** salvo con `PES6_FINAL=1`: `Moment::over()` separa el final de los descansos con el tiempo en curso (`0x591DCD`), el marcador y si hubo tanda (`{4, 5}`). Reconoce un ganador en 90 y el fin de la tanda; en un empate sin tanda y en el segundo tiempo del alargue queda el menú del juego hasta saber cuánto vale ahí el tiempo y dónde se guarda si hay alargue y penales. Falta también dónde quedan los goles de la tanda y confirmar remates, faltas, córners y posesión con un segundo partido.
 - El chat se lee y se envía desde el hilo de la pantalla, nunca desde una regla de `onPads` (la sesión está tomada). No se guarda ni se registra.

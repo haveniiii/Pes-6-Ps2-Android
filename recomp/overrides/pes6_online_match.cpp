@@ -90,19 +90,28 @@ std::atomic<bool> g_alone{false};  // el rival ya no está
 FinalUi g_final;
 Touch g_finalTouch;
 
-// El menú "Result" con "Play again". El del entretiempo es del mismo módulo (13) y da el mismo {4, 12, 2}.
-// PENDIENTE: el valor que los separa se está midiendo en vivo; hasta tenerlo, solo con PES6_FINAL=1 y sin entretiempo que valga.
+int teamStat(int team, uint32_t off) { int16_t v; std::memcpy(&v, g_ram + 0xCBD8E0u + static_cast<uint32_t>(team) * 0x2F4u + off, 2); return v; }
+
+// El menú "Result" con "Play again". Apagado sin PES6_FINAL=1 hasta probar en vivo entretiempo, alargue y penales.
 bool atFinal() {
+    static bool played = false;  // hubo tanda en este partido
     static const bool on = std::getenv("PES6_FINAL") != nullptr;
     uint32_t module;
     std::memcpy(&module, g_ram + 0x8F6004u, 4);
     const uint8_t *const flow = g_ram + 0xCBBDE0u;
-    return on && flow[0] == 4u && flow[1] == 12u && flow[2] == 2u && module == 13u;
+    Moment m;
+    m.period = g_ram[0x591DCDu];
+    if (flow[0] == 4u && flow[1] == 5u) played = true;
+    else if (m.period == 0) played = false;
+    if (!on || flow[0] != 4u || flow[1] != 12u || flow[2] != 2u || module != 13u) return false;
+    for (int t = 0; t < 2; ++t) m.goals[t] = teamStat(t, 0x8u);
+    m.shootoutPlayed = played;
+    return m.over();
 }
 
 FinalScore readScore() {
     // Estadísticas de cada equipo. Goles: pes6-recomp [kilnan]. Lo demás, comparado con la pantalla "Result" del juego.
-    const auto at = [](int team, uint32_t off) { int16_t v; std::memcpy(&v, g_ram + 0xCBD8E0u + static_cast<uint32_t>(team) * 0x2F4u + off, 2); return static_cast<int>(v); };
+    const auto at = teamStat;
     FinalScore s;
     s.side = ps2x::net::side();
     for (int t = 0; t < 2; ++t) s.goals[t] = at(t, 0x8u);
