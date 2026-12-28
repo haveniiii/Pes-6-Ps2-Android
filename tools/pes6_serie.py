@@ -132,7 +132,7 @@ def one(out, hands, running=False):
         time.sleep(.2)
     threading.Thread(target=heat_watch, args=(out / "calor.txt", state), daemon=True).start()
     watchers = net_watch(out)
-    began, over = time.time(), lambda: state["stop"] or (folder / "partido.txt").exists() or time.time() - began > 1500
+    began, over = time.time(), lambda: state["stop"] or (folder / "partido.txt").exists() or time.time() - began > 2700
     try:
         while True:
             Local(folder, hands, Reader(folder / "log"), over).play(float("inf"))

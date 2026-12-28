@@ -134,6 +134,10 @@ class Rival(agent.Player):
             return agent.START  # listo; el propio juego ignora lo que sobra
         if self.log.scene[:2] in ("4/", "5/"):
             return agent.CRO
+        finals = (self.log.path if hasattr(self.log, "path") else self.dir / "log").read_bytes().count(b"[online] final:")
+        if finals > getattr(self, "accepted", 0) and time.time() - self.tapped > 8:  # una vez: apretar de nuevo se arrepiente
+            self.accepted = finals
+            return agent.CRO
         return 0
 
     def between(self, mem):
