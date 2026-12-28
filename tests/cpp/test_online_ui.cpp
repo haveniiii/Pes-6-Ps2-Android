@@ -28,7 +28,7 @@ int main() {
     online::Ui ui(f, "VICE");
     lobby::View v;
     v.self = "yo";
-    CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 5 && ui.screen().help == "Buscando el servidor...");
+    CHECK(ui.step(v, Key::None) && ui.screen().items.size() == (online::Ui::kOptionsRow ? 5 : 4) && ui.screen().help == "Buscando el servidor...");
     ui.step(v, Key::Ok);
     CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty());  // sin servidor no se entra
     v.off = true;
@@ -117,7 +117,8 @@ int main() {
     // crear partida y salir
     f.log.clear();
     ui.step(v, Key::Back); v.room.clear(); v.players.clear();
-    ui.step(v, Key::Back); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::None);
+    ui.step(v, Key::Back); ui.step(v, Key::Down); ui.step(v, Key::Down); if (online::Ui::kOptionsRow) ui.step(v, Key::Down);
+    ui.step(v, Key::None);
     CHECK(ui.screen().title == "MULTIJUGADOR" && ui.screen().cursor == 0);
     f.log.clear();
     ui.step(v, Key::Ok); v.code = "K7M4Q2"; ui.step(v, Key::None);
