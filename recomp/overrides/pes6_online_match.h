@@ -23,6 +23,11 @@ void useMod(const std::string &id, std::vector<uint8_t> changes);
 bool start(const lobby::Match &m, const lobby::Link &link, const std::string &name, const uint8_t *rdram);  // rdram: de ahí salen los ajustes del mando 1
 std::string outcome(const std::string &rival);  // qué contar a la vuelta; vacío si terminó bien
 
+// La pantalla del final (FinalPartido.java), desde cualquier hilo.
+struct Tap;
+std::string finalShown();
+void finalTap(Tap t);
+
 // En el proceso del partido.
 void prepareMatch();
 void leaveMatch(PS2Runtime &runtime);  // se llama cuando el juego muestra el menú principal: el partido terminó

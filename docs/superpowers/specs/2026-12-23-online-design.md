@@ -221,8 +221,16 @@ Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben en
 - El menú se llama Multijugador. En Android lo tapa una pantalla propia (`Multijugador.java`) que se toca directo; debajo, el juego sigue manejando la suya,
   y el mando entra por ahí. `pes6_online_touch.h` lleva lo que se muestra y trae lo que se toca. En el Mac se ve la lista del juego.
 - Un toque lleva el nombre de la fila, sin el ping: si la lista cambió mientras se tocaba, no se elige a otro.
-- "Opciones del juego" sale del online y abre OPTIONS del menú principal. **Falta probarlo en vivo**, igual que volver con un toque: se escribe el botón
+- "Opciones del juego" está **oculta** (`Ui::kOptionsRow`) hasta probar un partido entero entre dos teléfonos con opciones distintas. Sale del online y abre OPTIONS del menú principal. **Falta probarlo en vivo**, igual que volver con un toque: se escribe el botón
   en `0x8DC270`.
-- Estadísticas: `estadisticas.txt`, una línea por partido (`G 2 1 NICO`). El resultado va aparte de los goles: un partido ganado por penales es G y los
+- Estadísticas: `estadisticas.txt`, una línea por partido (`G 2 1 20261228 NICO`: resultado, goles, fecha y rival). El resultado va aparte de los goles: un partido ganado por penales es G y los
   goles de la tanda no se suman. Los cortes no cuentan. **Falta escribir la línea al terminar**, que depende de reconocer el menú del final.
 - Menú del final: `pes6_online_end.h` tiene las reglas de la revancha de a dos. **Falta conectarlo.**
+
+## Final del partido
+
+- `pes6_online_final.h` (qué se ve y qué quiere cada uno), `pes6_online_end.h` (el acuerdo de los dos), `FinalPartido.java` (pantalla y chat).
+- Lo que viaja es la elección de cada uno, como botones que no existen en un mando. Al coincidir, los dos equipos aprietan lo mismo en el menú del juego (`EndPress`).
+- Si el rival sale o se cae estando ahí, el otro se queda viendo la pantalla.
+- **Apagado** salvo con `PES6_FINAL=1`: `atFinal()` todavía no distingue el final del entretiempo, y falta dónde queda la tanda de penales y confirmar remates, faltas, córners y posesión con un segundo partido.
+- El chat se lee y se envía desde el hilo de la pantalla, nunca desde una regla de `onPads` (la sesión está tomada). No se guarda ni se registra.

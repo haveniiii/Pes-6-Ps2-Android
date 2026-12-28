@@ -10,13 +10,13 @@ namespace pes6::online {
 
 struct Played {
     char result = 'E';  // G, E o P; aparte de los goles, porque un empate puede definirse por penales
-    int scored = 0, conceded = 0;
+    int scored = 0, conceded = 0, day = 0;  // day: 20261228, la fecha del teléfono
     std::string rival;
 
     std::string line() const {
         std::string name = rival;
         std::replace_if(name.begin(), name.end(), [](char c) { return c == '\n' || c == '\r'; }, ' ');
-        return std::string(1, result) + " " + std::to_string(scored) + " " + std::to_string(conceded) + " " + name;
+        return std::string(1, result) + " " + std::to_string(scored) + " " + std::to_string(conceded) + " " + std::to_string(day) + " " + name;
     }
 };
 
@@ -33,7 +33,7 @@ inline std::vector<Played> readPlayed(std::istream &in) {
     for (std::string line; std::getline(in, line);) {
         Played p;
         int at = 0;
-        if (std::sscanf(line.c_str(), "%c %d %d%n", &p.result, &p.scored, &p.conceded, &at) != 3) continue;
+        if (std::sscanf(line.c_str(), "%c %d %d %d%n", &p.result, &p.scored, &p.conceded, &p.day, &at) != 4) continue;
         if ((p.result != 'G' && p.result != 'E' && p.result != 'P') || p.scored < 0 || p.conceded < 0 || p.scored > 99 || p.conceded > 99) continue;
         if (static_cast<size_t>(at) < line.size()) p.rival = line.substr(static_cast<size_t>(at) + 1);
         all.push_back(p);
@@ -41,12 +41,13 @@ inline std::vector<Played> readPlayed(std::istream &in) {
     return all;
 }
 
-// Con `rival`, solo los jugados contra ese nombre: no hay cuentas, así que dos personas con el mismo nombre se suman.
-inline Stats total(const std::vector<Played> &all, const std::string &rival = "") {
+// Con `rival`, solo los jugados contra ese nombre (y con `day`, ese día): no hay cuentas, así que dos personas con el mismo nombre se suman.
+inline Stats total(const std::vector<Played> &all, const std::string &rival = "", int day = 0) {
     Stats s;
     int run = 0;
     for (const Played &p : all) {
         if (!rival.empty() && p.rival != rival) continue;
+        if (day != 0 && p.day != day) continue;
         ++s.played;
         (p.result == 'G' ? s.won : p.result == 'P' ? s.lost : s.drawn)++;
         s.scored += p.scored, s.conceded += p.conceded;

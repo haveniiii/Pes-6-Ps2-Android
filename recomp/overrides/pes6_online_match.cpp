@@ -2,6 +2,7 @@
 #include "pes6_lang.h"
 #include "pes6_camera.h"
 #include "pes6_disc_id.h"
+#include "pes6_online_final.h"
 #include "pes6_online_pause.h"
 #include "pes6_pad_card.h"
 #include "pes6_replay_limit.h"
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -78,10 +80,120 @@ MatchPause::Game look() {
     return g;
 }
 
+// ---- el final del partido (pes6_online_final.h)
+
+EndMenu g_end;
+EndMenu::Want g_press = EndMenu::Want::Choosing;  // lo acordado, mientras se aprieta el menú del juego
+int g_pressTurn = 0, g_leaving = 0;
+bool g_goBack = false;  // salir, pero desde limitReplay: aquí la red está tomada y la pantalla se quedaría esperándola
+std::atomic<bool> g_alone{false};  // el rival ya no está
+FinalUi g_final;
+Touch g_finalTouch;
+
+// El menú "Result" con "Play again". El del entretiempo es del mismo módulo (13) y da el mismo {4, 12, 2}.
+// PENDIENTE: el valor que los separa se está midiendo en vivo; hasta tenerlo, solo con PES6_FINAL=1 y sin entretiempo que valga.
+bool atFinal() {
+    static const bool on = std::getenv("PES6_FINAL") != nullptr;
+    uint32_t module;
+    std::memcpy(&module, g_ram + 0x8F6004u, 4);
+    const uint8_t *const flow = g_ram + 0xCBBDE0u;
+    return on && flow[0] == 4u && flow[1] == 12u && flow[2] == 2u && module == 13u;
+}
+
+FinalScore readScore() {
+    // Estadísticas de cada equipo. Goles: pes6-recomp [kilnan]. Lo demás, comparado con la pantalla "Result" del juego.
+    const auto at = [](int team, uint32_t off) { int16_t v; std::memcpy(&v, g_ram + 0xCBD8E0u + static_cast<uint32_t>(team) * 0x2F4u + off, 2); return static_cast<int>(v); };
+    FinalScore s;
+    s.side = ps2x::net::side();
+    for (int t = 0; t < 2; ++t) s.goals[t] = at(t, 0x8u);
+    const auto row = [&](const char *name, auto value) { s.details.push_back({name, std::to_string(value(0)), std::to_string(value(1))}); };
+    row(tr("Goles", "Goals"), [&](int t) { return at(t, 0x8u); });
+    row(tr("Remates", "Shots"), [&](int t) { return at(t, 0xEu); });
+    row(tr("Remates al arco", "Shots on target"), [&](int t) { return at(t, 0x12u); });
+    row(tr("Córners", "Corners"), [&](int t) { return at(t, 0x18u) + at(t, 0x1Au); });
+    row(tr("Faltas", "Fouls"), [&](int t) { return at(t, 0x14u); });
+    row(tr("Fuera de juego", "Offsides"), [&](int t) { return at(t, 0x16u); });
+    const int held = at(0, 0x20u), all = held + at(1, 0x20u), home = all > 0 ? 100 * held / all : 50;
+    s.details.push_back({tr("Posesión", "Possession"), std::to_string(home) + "%", std::to_string(100 - home) + "%"});
+    return s;
+}
+
+int today() {
+    const std::time_t now = std::time(nullptr);
+    std::tm t{};
+    localtime_r(&now, &t);
+    return (t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday;
+}
+
+void openFinal() {
+    const char *name = std::getenv("PES6_ONLINE_RIVAL");
+    const std::string rival = name && *name ? name : tr("Rival", "Opponent"), path = file("estadisticas.txt");
+    const FinalScore score = readScore();
+    {
+        std::ofstream out(path, std::ios::app);
+        out << score.played(rival, today()).line() << "\n";
+        if (!out) std::printf("[online] no se pudo guardar el resultado\n");
+    }
+    std::ifstream in(path);
+    g_final.open(reinterpret_cast<const char *>(g_cards[score.side].name), rival, score, total(readPlayed(in), rival, today()));
+    std::printf("[online] final: %d-%d\n", score.goals[0], score.goals[1]);  // sin nombres
+}
+
+Key finalKey() {  // el mando de este teléfono, tal como está: lo que viaja es la elección
+    static uint16_t last = 0;
+    const ps2x::net::PadInput &raw = ps2x::net::rawPad();
+    uint16_t now = static_cast<uint16_t>(~raw.buttons);
+    if (raw.ly < 0x40u) now |= 0x0010u;
+    if (raw.ly > 0xC0u) now |= 0x0040u;
+    const uint16_t hit = static_cast<uint16_t>(now & ~last);
+    last = now;
+    return hit & 0x0010u ? Key::Up : hit & 0x0040u ? Key::Down : hit & 0x4000u ? Key::Ok : hit & 0x1000u ? Key::Back : Key::None;
+}
+
+// Un turno en el menú del final. true: los mandos ya están resueltos. Lo que toca al juego sale solo de `pads`, igual en los dos equipos.
+bool finalRule(ps2x::net::PadInput (&pads)[2]) {
+    const bool here = atFinal();
+    if (g_press != EndMenu::Want::Choosing) {
+        const uint16_t button = EndPress::at(g_press, g_pressTurn);
+        pads[0] = pads[1] = ps2x::net::PadInput{};
+        pads[0].buttons = static_cast<uint16_t>(~button);
+        if (++g_pressTurn >= EndPress::kTurns) g_press = EndMenu::Want::Choosing, g_end = EndMenu();  // si el menú sigue ahí, se puede volver a elegir
+        return true;
+    }
+    if (!here) {
+        if (g_final.isOpen()) {
+            g_final.close();
+            g_finalTouch.publish("");
+            ps2x::net::sendInstead(-1);
+        }
+        g_end = EndMenu();
+        return false;
+    }
+    const int me = ps2x::net::side();
+    if (!g_final.isOpen()) openFinal();
+    uint16_t pad[2] = {static_cast<uint16_t>(~pads[0].buttons), static_cast<uint16_t>(~pads[1].buttons)};
+    const EndMenu::Want agreed = g_end.step(true, pad);
+    pads[0] = pads[1] = ps2x::net::PadInput{};
+    if (g_end.want(1 - me) == EndMenu::Want::Leave && !g_alone) g_alone = true, ps2x::net::leavePeer();  // no hay a quién esperar
+    if (agreed != EndMenu::Want::Choosing) {
+        g_press = agreed, g_pressTurn = 0;
+        g_final.close();
+        g_finalTouch.publish("");
+        ps2x::net::sendInstead(-1);
+        return true;
+    }
+    const EndMenu::Want mine = g_final.step(finalKey(), g_finalTouch.pop(), g_end.want(1 - me), g_alone);
+    ps2x::net::sendInstead(EndMenu::code(mine));
+    g_finalTouch.publish(g_final.describe());
+    if (mine == EndMenu::Want::Leave && (g_alone || ++g_leaving > 30)) g_goBack = true;  // medio segundo para que el rival se entere
+    return true;
+}
+
 void pauseRule(ps2x::net::PadInput (&pads)[2], uint64_t vblank, PS2Runtime &) {
     uint32_t overlay = 0;
     if (g_ram) std::memcpy(&overlay, g_ram + 0x930004u, 4);
     const int me = ps2x::net::side(), t = ps2x::net::asideTurns();
+    if (t < 0 && g_ram && finalRule(pads)) return ps2x::net::setNote(0u);
     // Sin game.ovl no hay cancha. La entrada al estadio (escena 9) es otro partido: la revancha no descarga game.ovl.
     if (overlay != 17u || g_ram[0x510FD0u] == 9u) {
         if (t < 0) g_pause.reset();
@@ -211,6 +323,9 @@ bool launch(const std::vector<std::string> &vars) {
 
 }  // namespace
 
+std::string finalShown() { return g_finalTouch.shown(); }
+void finalTap(Tap t) { g_finalTouch.push(std::move(t)); }
+
 void program(int argc, char **argv) { g_args.assign(argv, argv + argc); }
 
 std::string file(const char *name) {
@@ -263,7 +378,13 @@ void prepareMatch() {
     ps2x::net::warmUp(kWarm, std::size(kWarm), kReady);
     ps2x::net::onPads(pauseRule);
     ps2x::net::onAside([](bool back) { camera::keep(back), wide::keep(back); });
-    ps2x::net::onEnd([](ps2x::net::End e) { finish(e == ps2x::net::End::Apart ? "separado" : "perdido"); });
+    ps2x::net::onEnd([](ps2x::net::End e) {
+        if (e == ps2x::net::End::Lost && g_final.isOpen()) {  // el partido ya terminó: sigue viendo la pantalla
+            g_alone = true;
+            return;
+        }
+        finish(e == ps2x::net::End::Apart ? "separado" : "perdido");
+    });
 }
 
 void leaveMatch(PS2Runtime &runtime) {
@@ -353,6 +474,7 @@ bool pauseBack(PauseNote (&both)[2]) {
 
 void limitReplay(uint8_t *rdram, PS2Runtime &runtime) {
     if (!g_isMatch) return;
+    if (g_goBack) finish("fin");
     g_ram = rdram;
     if (g_cardsApplied) lockSides(rdram, g_cards);  // antes, el arranque guionado elige los lados
     static ReplayLimit limit;

@@ -418,18 +418,39 @@ void install(PS2Runtime &runtime) {
 }  // namespace pes6::online
 
 #if defined(__ANDROID__)
-// Multijugador.java
-extern "C" JNIEXPORT jbyteArray JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeShown(JNIEnv *env, jclass) {
-    const std::string s = pes6::online::g_touch.shown();  // bytes y no String: NewStringUTF exige UTF-8 modificado
+// Multijugador.java y FinalPartido.java. Bytes y no String: NewStringUTF exige UTF-8 modificado.
+namespace {
+jbyteArray bytes(JNIEnv *env, const std::string &s) {
     const jbyteArray out = env->NewByteArray(static_cast<jsize>(s.size()));
     if (out) env->SetByteArrayRegion(out, 0, static_cast<jsize>(s.size()), reinterpret_cast<const jbyte *>(s.data()));
     return out;
 }
-
-extern "C" JNIEXPORT void JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeTap(JNIEnv *env, jclass, jint what, jint row, jbyteArray text) {
-    if (what <= pes6::online::Tap::None || what > pes6::online::Tap::Scroll) return;
-    std::string s(static_cast<size_t>(env->GetArrayLength(text)), '\0');
-    env->GetByteArrayRegion(text, 0, static_cast<jsize>(s.size()), reinterpret_cast<jbyte *>(s.data()));
-    pes6::online::g_touch.push({static_cast<pes6::online::Tap::What>(what), row, std::move(s)});
+std::string text(JNIEnv *env, jbyteArray in) {
+    std::string s(static_cast<size_t>(env->GetArrayLength(in)), '\0');
+    env->GetByteArrayRegion(in, 0, static_cast<jsize>(s.size()), reinterpret_cast<jbyte *>(s.data()));
+    return s;
 }
+bool known(jint what) { return what > pes6::online::Tap::None && what <= pes6::online::Tap::Scroll; }
+}  // namespace
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeShown(JNIEnv *env, jclass) { return bytes(env, pes6::online::g_touch.shown()); }
+
+extern "C" JNIEXPORT void JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeTap(JNIEnv *env, jclass, jint what, jint row, jbyteArray in) {
+    if (known(what)) pes6::online::g_touch.push({static_cast<pes6::online::Tap::What>(what), row, text(env, in)});
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_ps2recomp_pes6_FinalPartido_nativeShown(JNIEnv *env, jclass) { return bytes(env, pes6::online::finalShown()); }
+
+extern "C" JNIEXPORT void JNICALL Java_org_ps2recomp_pes6_FinalPartido_nativeTap(JNIEnv *env, jclass, jint what, jint row, jbyteArray in) {
+    if (known(what)) pes6::online::finalTap({static_cast<pes6::online::Tap::What>(what), row, text(env, in)});
+}
+
+// El ping y después el chat: "1<tab>texto" lo propio, "0<tab>texto" lo del rival. Nada de esto va a un registro.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_ps2recomp_pes6_FinalPartido_nativeChat(JNIEnv *env, jclass) {
+    std::string s = std::to_string(ps2x::net::pingMs());
+    for (const ps2x::net::ChatLine &l : ps2x::net::chat()) s += std::string(l.mine ? "\n1\t" : "\n0\t") + l.text;
+    return bytes(env, s);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_org_ps2recomp_pes6_FinalPartido_nativeSay(JNIEnv *env, jclass, jbyteArray in) { return ps2x::net::say(text(env, in)); }
 #endif

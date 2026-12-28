@@ -36,14 +36,15 @@ int main() {
     CHECK(turn(m, again, again) == Want::Choosing && m.want(1) == Want::Leave);  // quien se fue no revive
 
     std::stringstream file;
-    for (const Played &p : {Played{'G', 5, 0, "NICO"}, Played{'G', 2, 1, "ANA MARIA"}, Played{'E', 1, 1, "NICO"}, Played{'P', 0, 0, "NICO"}, Played{'G', 7, 2, "NICO"}}) file << p.line() << "\n";
-    file << "\nG 3\nX 1 1 A\nG 900 0 A\nP 0 3";  // dañadas, y una sin nombre
+    for (const Played &p : {Played{'G', 5, 0, 20261228, "NICO"}, Played{'G', 2, 1, 20261228, "ANA MARIA"}, Played{'E', 1, 1, 20261228, "NICO"}, Played{'P', 0, 0, 20261228, "NICO"}, Played{'G', 7, 2, 20261228, "NICO"}}) file << p.line() << "\n";
+    file << "\nG 3\nX 1 1 A\nG 900 0 20261227 A\nP 0 3 20261227";  // dañadas, y una sin nombre
     const std::vector<Played> all = readPlayed(file);
     CHECK(all.size() == 6 && all[1].rival == "ANA MARIA" && all[5].rival.empty());
     const Stats s = total(all), nico = total(all, "NICO"), none = total({});
     CHECK(s.played == 6 && s.won == 3 && s.drawn == 1 && s.lost == 2 && s.scored == 15 && s.conceded == 7);
     CHECK(s.streak == 2 && s.bestFor == 7 && s.bestAgainst == 2 && s.last == "GEPGP");
     CHECK(nico.played == 4 && nico.won == 2 && nico.lost == 1);
+    CHECK(total(all, "NICO", 20261228).played == 4 && total(all, "NICO", 20261227).played == 0);
     CHECK(none.played == 0 && none.last.empty() && none.bestFor == 0);
     return 0;
 }
