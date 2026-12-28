@@ -94,18 +94,14 @@ int teamStat(int team, uint32_t off) { int16_t v; std::memcpy(&v, g_ram + 0xCBD8
 
 // El menú "Result" con "Play again". Apagado sin PES6_FINAL=1 hasta probar en vivo entretiempo, alargue y penales.
 bool atFinal() {
-    static bool played = false;  // hubo tanda en este partido
     static const bool on = std::getenv("PES6_FINAL") != nullptr;
     uint32_t module;
     std::memcpy(&module, g_ram + 0x8F6004u, 4);
     const uint8_t *const flow = g_ram + 0xCBBDE0u;
+    if (!on || flow[0] != 4u || flow[1] != 12u || flow[2] != 2u || module != 13u) return false;
     Moment m;
     m.period = g_ram[0x591DCDu];
-    if (flow[0] == 4u && flow[1] == 5u) played = true;
-    else if (m.period == 0) played = false;
-    if (!on || flow[0] != 4u || flow[1] != 12u || flow[2] != 2u || module != 13u) return false;
-    for (int t = 0; t < 2; ++t) m.goals[t] = teamStat(t, 0x8u);
-    m.shootoutPlayed = played;
+    for (int t = 0; t < 2; ++t) m.goals[t] = teamStat(t, 0x8u), m.shootoutGoals[t] = teamStat(t, 0xCu);
     return m.over();
 }
 
@@ -114,7 +110,10 @@ FinalScore readScore() {
     const auto at = teamStat;
     FinalScore s;
     s.side = ps2x::net::side();
-    for (int t = 0; t < 2; ++t) s.goals[t] = at(t, 0x8u);
+    for (int t = 0; t < 2; ++t) {
+        s.goals[t] = at(t, 0x8u);
+        if (g_ram[0x591DCDu] == Moment::Shootout) s.shootout[t] = at(t, 0xCu);
+    }
     const auto row = [&](const char *name, auto value) { s.details.push_back({name, std::to_string(value(0)), std::to_string(value(1))}); };
     row(tr("Goles", "Goals"), [&](int t) { return at(t, 0x8u); });
     row(tr("Remates", "Shots"), [&](int t) { return at(t, 0xEu); });

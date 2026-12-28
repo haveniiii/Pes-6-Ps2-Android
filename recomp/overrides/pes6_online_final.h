@@ -29,18 +29,15 @@ struct FinalScore {
 // queda el menú del juego.
 struct Moment {
     enum Rule { Unknown = -1, No, Yes };
-    int period = 0;             // 0 primer tiempo, 1 segundo, 2 primero del alargue; `lastExtra`, el segundo
-    int lastExtra = Unknown;    // PENDIENTE: medir cuánto vale el tiempo en curso ahí
-    int goals[2] = {};
-    bool shootoutPlayed = false;
+    enum Period { First, Second, ExtraFirst, ExtraSecond, Shootout };
+    int period = First, goals[2] = {}, shootoutGoals[2] = {};
     Rule extra = Unknown, shootout = Unknown;  // PENDIENTE: dónde deja General Settings si hay alargue y penales
 
     bool over() const {
-        if (shootoutPlayed) return true;
         const bool level = goals[0] == goals[1];
-        if (period == 1) return !level || (extra == No && shootout == No);
-        if (lastExtra != Unknown && period == lastExtra) return !level || shootout == No;
-        return false;
+        if (period == Second) return !level || (extra == No && shootout == No);
+        if (period == ExtraSecond) return !level || shootout == No;
+        return period == Shootout && shootoutGoals[0] != shootoutGoals[1];  // antes de patear va 0-0
     }
 };
 

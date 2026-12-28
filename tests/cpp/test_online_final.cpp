@@ -36,16 +36,16 @@ int main() {
     CHECK(ui.step(Key::None, {Tap::Row, FinalUi::kRematch, ""}, Want::Choosing, true) == Want::Choosing);  // apagada
     CHECK(step(Key::Down, Want::Choosing, true) == Want::Choosing && step(Key::Ok, Want::Choosing, true) == Want::Leave && step(Key::Ok) == Want::Leave);
 
-    const auto over = [](int period, int home, int away, Moment::Rule extra, Moment::Rule shootout, int last = 3, bool played = false) {
+    const auto over = [](int period, int home, int away, Moment::Rule extra, Moment::Rule shootout, int kicksHome = 0, int kicksAway = 0) {
         Moment m;
-        m.period = period, m.goals[0] = home, m.goals[1] = away, m.extra = extra, m.shootout = shootout, m.lastExtra = last, m.shootoutPlayed = played;
+        m.period = period, m.goals[0] = home, m.goals[1] = away, m.shootoutGoals[0] = kicksHome, m.shootoutGoals[1] = kicksAway, m.extra = extra, m.shootout = shootout;
         return m.over();
     };
     const auto Unknown = Moment::Unknown, No = Moment::No, Yes = Moment::Yes;
-    CHECK(!over(0, 2, 0, No, No) && over(1, 2, 0, Unknown, Unknown) && over(1, 2, 0, Yes, Yes));  // entretiempo; alguien ganó en 90
-    CHECK(over(1, 1, 1, No, No) && !over(1, 1, 1, Yes, Yes) && !over(1, 1, 1, No, Yes) && !over(1, 1, 1, Unknown, Unknown));
-    CHECK(!over(2, 2, 1, Yes, Yes) && over(3, 2, 1, Yes, Yes) && !over(3, 1, 1, Yes, Yes) && over(3, 1, 1, Yes, No) && !over(3, 2, 1, Yes, Yes, Unknown));
-    CHECK(over(4, 1, 1, Unknown, Unknown, Unknown, true));  // tras la tanda
+    CHECK(!over(Moment::First, 2, 0, No, No) && over(Moment::Second, 2, 0, Unknown, Unknown) && over(Moment::Second, 2, 0, Yes, Yes));
+    CHECK(over(Moment::Second, 1, 1, No, No) && !over(Moment::Second, 1, 1, Yes, Yes) && !over(Moment::Second, 1, 1, No, Yes) && !over(Moment::Second, 1, 1, Unknown, Unknown));
+    CHECK(!over(Moment::ExtraFirst, 2, 1, Yes, Yes) && over(Moment::ExtraSecond, 2, 1, Unknown, Unknown) && !over(Moment::ExtraSecond, 1, 1, Unknown, Unknown) && over(Moment::ExtraSecond, 1, 1, Yes, No));
+    CHECK(!over(Moment::Shootout, 0, 0, Unknown, Unknown) && over(Moment::Shootout, 0, 0, Unknown, Unknown, 1, 0));
 
     int cross = 0, down = 0;
     for (int t = 0; t < EndPress::kTurns; ++t) {
