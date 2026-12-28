@@ -88,6 +88,7 @@ int g_pressTurn = 0, g_leaving = 0;
 bool g_goBack = false;  // salir, pero desde limitReplay: aquí la red está tomada y la pantalla se quedaría esperándola
 std::atomic<bool> g_alone{false};  // el rival ya no está
 FinalUi g_final;
+bool g_saved = false;  // el resultado de este partido ya está en estadisticas.txt
 Touch g_finalTouch;
 
 int teamStat(int team, uint32_t off) { int16_t v; std::memcpy(&v, g_ram + 0xCBD8E0u + static_cast<uint32_t>(team) * 0x2F4u + off, 2); return v; }
@@ -107,7 +108,7 @@ bool atFinal() {
     if (period < before) read = false;  // otro partido
     before = period;
     if (on && !read && period == Moment::First && flow[0] == 4u && flow[1] == 1u) {
-        read = true;
+        read = true, g_saved = false;
         rules.rules(g_ram[0x183618Eu], g_ram[0x183618Fu]);
         std::printf("[online] reglas: alargue %u, penales %u\n", g_ram[0x183618Eu], g_ram[0x183618Fu]);
     }
@@ -150,7 +151,8 @@ void openFinal() {
     const char *name = std::getenv("PES6_ONLINE_RIVAL");
     const std::string rival = name && *name ? name : tr("Rival", "Opponent"), path = file("estadisticas.txt");
     const FinalScore score = readScore();
-    {
+    if (!g_saved) {
+        g_saved = true;
         std::ofstream out(path, std::ios::app);
         out << score.played(rival, today()).line() << "\n";
         if (!out) std::printf("[online] no se pudo guardar el resultado\n");
@@ -178,7 +180,8 @@ bool finalRule(ps2x::net::PadInput (&pads)[2]) {
         const uint16_t button = EndPress::at(g_press, g_pressTurn);
         pads[0] = pads[1] = ps2x::net::PadInput{};
         pads[0].buttons = static_cast<uint16_t>(~button);
-        if (++g_pressTurn >= EndPress::kTurns) g_press = EndMenu::Want::Choosing, g_end = EndMenu();  // si el menú sigue ahí, se puede volver a elegir
+        // El menú tarda en irse: se espera hasta 3 s para no volver a abrir el final. Si sigue ahí, se puede volver a elegir.
+        if (++g_pressTurn >= EndPress::kTurns && (!here || g_pressTurn >= EndPress::kTurns + 180)) g_press = EndMenu::Want::Choosing, g_end = EndMenu();
         return true;
     }
     if (!here) {
