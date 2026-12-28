@@ -9,6 +9,7 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -25,6 +26,7 @@ public class MatchActivity extends Pes6Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String rival = Idioma.t("tu rival", "your opponent");
     private boolean home = true;
+    private FinalPartido end;
 
     @Override
     protected String[] getArguments() {
@@ -50,7 +52,8 @@ public class MatchActivity extends Pes6Activity {
         addContentView(curtain, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         PauseChip chip = new PauseChip(this);
         addContentView(chip, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        addContentView(new FinalPartido(this), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        end = new FinalPartido(this);
+        addContentView(end, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         handler.post(new Runnable() {
             int shown = -1;
 
@@ -74,6 +77,14 @@ public class MatchActivity extends Pes6Activity {
                 handler.postDelayed(this, 250);
             }
         });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {  // antes que SDL, que con "atrás" cerraría el partido
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && end != null && end.getVisibility() == View.VISIBLE) {
+            return e.getAction() != KeyEvent.ACTION_UP || e.isCanceled() || end.atras();
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     /** pes6_online_match.cpp: terminó el partido; vuelve al juego que quedó en pausa. */

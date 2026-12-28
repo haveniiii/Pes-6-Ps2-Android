@@ -70,8 +70,11 @@ abstract class Tactil extends View {
         return w;
     }
 
-    void backButton(Canvas c, float left, int what) {
-        Spot s = add(Math.max(8, left - 76), 50, Math.max(8, left - 76) + 60, 86, what, 0, "");
+    void backButton(Canvas c, float left, int what) { flecha(c, Math.max(8, left - 76), 50, what); }
+
+    /** Botón de volver, de 60 por 36. */
+    void flecha(Canvas c, float l, float t, int what) {
+        Spot s = add(l, t, l + 60, t + 36, what, 0, "");
         pill(c, s.at, pressed(s), false);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(3.5f);

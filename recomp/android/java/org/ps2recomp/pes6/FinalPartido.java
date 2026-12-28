@@ -150,6 +150,14 @@ final class FinalPartido extends FrameLayout {
 
     private boolean gone() { return l[9].endsWith("\t2"); }
 
+    /** El "atrás" de Android, botón o gesto: cierra la escritura o los detalles. En el menú no hace nada, para no salir sin querer. */
+    boolean atras() {
+        if (getVisibility() != VISIBLE) return false;
+        if (writing) write(false);
+        else if (l[0].equals("1")) nativeTap(BACK, 0, new byte[0]);
+        return true;
+    }
+
     // ------------------------------------------------------------------ escribir
 
     private void write(boolean on) {
@@ -309,8 +317,10 @@ final class FinalPartido extends FrameLayout {
             final float base = H - keyboard * H / getHeight() - 54, step = 25;
             fill(c, 0, 0, w, H, 0xA0000000, 0xA0000000, false);
             final int rows = Math.max(1, Math.min(5, (int) ((base - 34) / step)));
-            marco(c, 40, base - rows * step - 26, w - 40, base, "Chat");
-            lines(c, rows, 40, base - rows * step, w - 40, step);
+            final float top = Math.max(4, base - rows * step - 26);
+            flecha(c, 40, top, BACK);
+            marco(c, 112, top, w - 40, base, "Chat");
+            lines(c, rows, 112, base - rows * step, w - 40, step);
             add(0, 0, w, H, WRITE, 1, "");  // tocar fuera cierra
         }
     }
