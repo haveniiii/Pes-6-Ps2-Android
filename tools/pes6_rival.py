@@ -108,6 +108,9 @@ class Over(Exception):
 def penalty(player):
     """Un paso de la tanda. Antes sale la lista de pateadores: triángulo suelta al elegido, otro va a "Exit" y X sale y empieza.
     Un X de más vuelve a entrar, y con una dirección no sale; por eso las direcciones, al patear, empiezan después."""
+    if time.time() - getattr(player, "kicked", 0) > 60:  # tanda nueva (revancha): se parte otra vez por la lista
+        player.kick = 0
+    player.kicked = time.time()
     player.kick += 1
     button = (agent.TRI, agent.TRI, agent.CRO, 0)[player.kick % 4]
     if player.kick > 20:
