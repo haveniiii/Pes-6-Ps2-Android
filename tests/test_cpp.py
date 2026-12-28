@@ -70,6 +70,9 @@ class CppTest(unittest.TestCase):
     def test_disc_id(self):
         self._run("test_disc_id.cpp")
 
+    def test_online_end(self):
+        self._run("test_online_end.cpp")
+
     def test_replay_limit(self):
         self._run("test_replay_limit.cpp")
 
