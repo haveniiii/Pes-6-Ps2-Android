@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -42,15 +43,31 @@ class CppTest(unittest.TestCase):
     def test_controls(self):
         self._run("test_controls.cpp")
 
-    def test_box(self):  # la función del juego recompilada solo está en este Mac
-        gen = os.path.join(ROOT, "build", "recomp", "output", "fn_00134120_0x134120.cpp")
+    def _run_gen(self, name, functions, edit=lambda t: t):  # contra funciones del juego recompiladas, que solo están en este Mac
+        out = os.path.join(ROOT, "build", "recomp", "output")
+        gens = [os.path.join(out, f"fn_{a:08X}_0x{a:x}.cpp") for a in functions]
         sse = os.path.join(ROOT, "build", "tools", "_deps", "sse2neon-src")
-        if not (os.path.exists(gen) and os.path.exists(sse)):
+        if not all(map(os.path.exists, [*gens, sse])):
             self.skipTest("sin código generado")
         lib = os.path.join(ROOT, "third_party", "PS2Recomp")
-        inc = [sse, os.path.dirname(gen), os.path.join(lib, "ps2xIOP", "include"), os.path.join(lib, "ps2xRuntime", "src", "lib"),
+        inc = [sse, out, os.path.join(lib, "ps2xIOP", "include"), os.path.join(lib, "ps2xRuntime", "src", "lib"),
                os.path.join(lib, "ps2xRuntime", "src", "lib", "Kernel")]
-        self._run("test_box.cpp", std="gnu++20", libs=("-O2", "-w", "-DUSE_SSE2NEON", f'-DGEN="{gen}"', *("-I" + i for i in inc), "-Wl,-undefined,dynamic_lookup"))
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = os.path.join(tmp, "gen.cpp")
+            with open(gen, "w") as f:
+                for g in gens:
+                    with open(g) as src:
+                        f.write(edit(src.read()))
+            self._run(name, std="gnu++20", libs=("-O2", "-w", "-DUSE_SSE2NEON", f'-DGEN="{gen}"', *("-I" + i for i in inc), "-Wl,-undefined,dynamic_lookup"))
+
+    def test_box(self):
+        self._run_gen("test_box.cpp", [0x134120])
+
+    def test_double(self):
+        def alone(text):  # sin el motor: las llamadas van directo a la función
+            text = re.sub(r"runtime->dispatchGuestBranch\(rdram, ctx, (\w+),[^;{]*?\"\)", r"call(rdram, ctx, \1)", text)
+            return text.replace("runtime->eeCheckpointDue()", "false")
+        self._run_gen("test_double.cpp", [0x11F538, 0x11F610, 0x11F6D0, 0x11D6A0, 0x11F930, 0x11F988, 0x11F9F0, 0x11FC78], alone)
 
     def test_situation(self):
         self._run("test_situation.cpp")

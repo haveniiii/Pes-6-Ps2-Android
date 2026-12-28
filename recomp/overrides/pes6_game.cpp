@@ -5,6 +5,7 @@
 #include "pes6_box_test.h"
 #include "pes6_camera.h"
 #include "pes6_controls.h"
+#include "pes6_double.h"
 #include "pes6_kit_icon.h"
 #include "pes6_online.h"
 #include "pes6_online_match.h"
@@ -369,6 +370,14 @@ void applyPes6(PS2Runtime &runtime) {
     ps2x::state::setGameHooks({saveGameState, loadGameState});
     for (const Hle &h : kHle) runtime.registerFunction(h.addr, h.fn);
     runtime.registerFunction(0x134120u, &pes6::boxTest);
+    const auto directDouble = [&](int op, uint32_t addr, pes6::DoubleFn fast) {
+        if (runtime.lookupFunction(addr) != fast) pes6::g_doubleOrig[op] = runtime.lookupFunction(addr);
+        runtime.registerFunction(addr, fast);
+    };
+    directDouble(0, 0x11F930u, &pes6::doubleOp<0>);
+    directDouble(1, 0x11F988u, &pes6::doubleOp<1>);
+    directDouble(2, 0x11F9F0u, &pes6::doubleOp<2>);
+    directDouble(3, 0x11FC78u, &pes6::doubleOp<3>);
     const char *movies = std::getenv("PES6_MOVIES");  // 0: sin vídeo de introducción (pruebas de menús)
     if (movies && movies[0] == '0') {
         runtime.registerFunction(kMovieLoop, &leaf<ret0>);
