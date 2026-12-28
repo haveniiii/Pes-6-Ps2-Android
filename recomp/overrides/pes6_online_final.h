@@ -28,14 +28,20 @@ struct FinalScore {
 // El menú del final y los de descanso son el mismo para el juego: los separa el momento del partido. Con lo que no se sabe, no es el final:
 // queda el menú del juego.
 struct Moment {
-    enum Rule { Unknown = -1, No, Yes };
+    enum Rule { Unknown = -1, No, Yes, SilverGoal, GoldenGoal };  // los números de General Settings
     enum Period { First, Second, ExtraFirst, ExtraSecond, Shootout };
     int period = First, goals[2] = {}, shootoutGoals[2] = {};
-    Rule extra = Unknown, shootout = Unknown;  // PENDIENTE: dónde deja General Settings si hay alargue y penales
+    Rule extra = Unknown, shootout = Unknown;
+
+    void rules(int e, int s) {  // si un valor no cuadra, no se cree ninguno
+        const bool ok = e >= No && e <= GoldenGoal && s >= No && s <= Yes;
+        extra = ok ? static_cast<Rule>(e) : Unknown, shootout = ok ? static_cast<Rule>(s) : Unknown;
+    }
 
     bool over() const {
         const bool level = goals[0] == goals[1];
         if (period == Second) return !level || (extra == No && shootout == No);
+        if (period == ExtraFirst) return !level && (extra == SilverGoal || extra == GoldenGoal);  // con alargue común se juega entero
         if (period == ExtraSecond) return !level || shootout == No;
         return period == Shootout && shootoutGoals[0] != shootoutGoals[1];  // antes de patear va 0-0
     }

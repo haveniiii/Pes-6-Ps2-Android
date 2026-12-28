@@ -45,6 +45,13 @@ int main() {
     CHECK(!over(Moment::First, 2, 0, No, No) && over(Moment::Second, 2, 0, Unknown, Unknown) && over(Moment::Second, 2, 0, Yes, Yes));
     CHECK(over(Moment::Second, 1, 1, No, No) && !over(Moment::Second, 1, 1, Yes, Yes) && !over(Moment::Second, 1, 1, No, Yes) && !over(Moment::Second, 1, 1, Unknown, Unknown));
     CHECK(!over(Moment::ExtraFirst, 2, 1, Yes, Yes) && over(Moment::ExtraSecond, 2, 1, Unknown, Unknown) && !over(Moment::ExtraSecond, 1, 1, Unknown, Unknown) && over(Moment::ExtraSecond, 1, 1, Yes, No));
+    CHECK(!over(Moment::ExtraFirst, 2, 1, Unknown, Unknown) && over(Moment::ExtraFirst, 2, 1, Moment::SilverGoal, Yes) && over(Moment::ExtraFirst, 2, 1, Moment::GoldenGoal, No));
+    CHECK(!over(Moment::ExtraFirst, 1, 1, Moment::GoldenGoal, No));
+    Moment r;
+    r.rules(3, 1);
+    CHECK(r.extra == Moment::GoldenGoal && r.shootout == Yes);
+    r.rules(0, 7);
+    CHECK(r.extra == Unknown && r.shootout == Unknown);
     CHECK(!over(Moment::Shootout, 0, 0, Unknown, Unknown) && over(Moment::Shootout, 0, 0, Unknown, Unknown, 1, 0));
 
     int cross = 0, down = 0;

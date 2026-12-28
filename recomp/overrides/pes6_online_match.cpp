@@ -98,9 +98,22 @@ bool atFinal() {
     uint32_t module;
     std::memcpy(&module, g_ram + 0x8F6004u, 4);
     const uint8_t *const flow = g_ram + 0xCBBDE0u;
+
+    // Alargue y penales, del bloque que el juego reserva al partir: se leen al empezar a jugar, porque al final podría estar libre.
+    static Moment rules;
+    static int before = 0;
+    static bool read = false;
+    const int period = g_ram[0x591DCDu];
+    if (period < before) read = false;  // otro partido
+    before = period;
+    if (on && !read && period == Moment::First && flow[0] == 4u && flow[1] == 1u) {
+        read = true;
+        rules.rules(g_ram[0x183618Eu], g_ram[0x183618Fu]);
+        std::printf("[online] reglas: alargue %u, penales %u\n", g_ram[0x183618Eu], g_ram[0x183618Fu]);
+    }
     if (!on || flow[0] != 4u || flow[1] != 12u || flow[2] != 2u || module != 13u) return false;
-    Moment m;
-    m.period = g_ram[0x591DCDu];
+    Moment m = read ? rules : Moment();
+    m.period = period;
     for (int t = 0; t < 2; ++t) m.goals[t] = teamStat(t, 0x8u), m.shootoutGoals[t] = teamStat(t, 0xCu);
     return m.over();
 }
@@ -144,7 +157,7 @@ void openFinal() {
     }
     std::ifstream in(path);
     g_final.open(reinterpret_cast<const char *>(g_cards[score.side].name), rival, score, total(readPlayed(in), rival, today()));
-    std::printf("[online] final: %d-%d\n", score.goals[0], score.goals[1]);  // sin nombres
+    std::printf("[online] final: %d-%d, tiempo %u, alargue %u, penales %u\n", score.goals[0], score.goals[1], g_ram[0x591DCDu], g_ram[0x183618Eu], g_ram[0x183618Fu]);  // sin nombres
 }
 
 Key finalKey() {  // el mando de este teléfono, tal como está: lo que viaja es la elección
