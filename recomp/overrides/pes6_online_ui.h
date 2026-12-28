@@ -87,6 +87,9 @@ private:
         return tr("No se pudo.", "It did not work.");
     }
 
+    // El servidor las llama "Sala 1"; el nombre se traduce aquí. Uno distinto se muestra tal cual.
+    static std::string roomLabel(const std::string &name) { return name.rfind("Sala ", 0) == 0 ? tr("Sala ", "Room ") + name.substr(5) : name; }
+
     void go(Page p) { m_page = p; m_cursor = 0; m_since = m_frame; }
 
     void move(Key k, size_t n) {
@@ -179,7 +182,7 @@ private:
         every(120, &Requests::askRooms);
         if (!v.room.empty() && m_waiting) { m_waiting = false; go(Page::Room); return; }
         std::vector<std::string> items;
-        for (const lobby::Room &r : v.rooms) items.push_back(r.name + "   " + std::to_string(r.count) + "/" + std::to_string(r.max));
+        for (const lobby::Room &r : v.rooms) items.push_back(roomLabel(r.name) + "   " + std::to_string(r.count) + "/" + std::to_string(r.max));
         move(k, items.size());
         if (k == Key::Ok && !v.rooms.empty()) { m_waiting = true; m_r.enter(v.rooms[static_cast<size_t>(m_cursor)].id); }
         show(tr("SALAS PÚBLICAS", "PUBLIC ROOMS"), items.empty() ? std::vector<std::string>{tr("Buscando salas...", "Looking for rooms...")} : items, tr("Elige una sala para ver quién está conectado.", "Choose a room to see who is online."));
@@ -200,7 +203,7 @@ private:
             if (const lobby::Player &p = *who[static_cast<size_t>(m_cursor)]; !p.busy) m_r.invite(p.id);
             else notice(why("busy"));
         }
-        show(v.roomName, items.empty() ? std::vector<std::string>{tr("Nadie más por ahora", "Nobody else yet")} : items,
+        show(roomLabel(v.roomName), items.empty() ? std::vector<std::string>{tr("Nadie más por ahora", "Nobody else yet")} : items,
              items.empty() ? tr("Espera aquí: los que entren aparecerán en la lista.", "Wait here: anyone who joins will show up in the list.") : tr("Elige a quién retar.", "Choose who to challenge."));
     }
 

@@ -28,7 +28,7 @@ mensaje perdido se repone solo a los 2 s. Repetir una petición no hace daño.
 Un paquete "P2L" de quien está en un partido, con su número de sesión, se reenvía al rival.
 El token es al azar y va en cada petición: quien falsifica una dirección nunca lo ve.
 
-    python3 salas.py [--port 27710] [--room "Chile 1" --room "Chile 2"]
+    python3 salas.py [--port 27710] [--room "Sala 1" --room "Sala 2"]
 """
 import argparse
 import asyncio

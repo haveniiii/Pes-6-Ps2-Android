@@ -1,4 +1,4 @@
-"""pes6_rival.py [--sala "Chile 1"] [--nombre MAC] [--servidor host:puerto]: el Mac espera en una sala online de PES6 y juega solo contra quien lo rete.
+"""pes6_rival.py [--sala "Sala 1"] [--nombre MAC] [--servidor host:puerto]: el Mac espera en una sala online de PES6 y juega solo contra quien lo rete.
 
 Acepta cualquier reto, abre el partido como lo haría la app y lo juega con pes6_agent.py: sus reglas o Jev. El que reta es el local: elige
 estadio, hora y clima, salta las repeticiones y decide qué hacer en el descanso y al final. Al terminar vuelve a la sala. Se cierra con Ctrl-C.
@@ -200,7 +200,7 @@ def play(exe, m, lobby, brain=agent.rules):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--sala", default="Chile 1"), a.add_argument("--nombre", default="MAC")
+    a.add_argument("--sala", default="Sala 1"), a.add_argument("--nombre", default="MAC")
     a.add_argument("--servidor", default="servidor.example:27710")
     a.add_argument("--exe", default=str(ROOT / "build" / "cmake-dev" / "pes6"))
     a.add_argument("--cerebro", choices=("reglas", "jev"), default="reglas", help="jev gasta tokens, solo durante el partido")

@@ -55,15 +55,15 @@ int main() {
     ui.step(v, Key::Up); ui.step(v, Key::Up); ui.step(v, Key::Ok);
     for (int i = 0; i < 3; ++i) ui.step(v, Key::None);
     CHECK(ui.screen().title == "SALAS PÚBLICAS" && f.log == "salas ");
-    v.rooms = {{"0", "Chile 1", 5, 16}, {"1", "Chile 2", 2, 16}};
+    v.rooms = {{"0", "Sala 1", 5, 16}, {"1", "Sala 2", 2, 16}};
     ui.step(v, Key::Down);
-    CHECK(ui.screen().cursor == 1 && ui.screen().items[1] == "Chile 2   2/16");
+    CHECK(ui.screen().cursor == 1 && ui.screen().items[1] == "Sala 2   2/16");
     ui.step(v, Key::Ok);
-    v.room = "1"; v.roomName = "Chile 2"; v.ping = 10;
+    v.room = "1"; v.roomName = "Sala 2"; v.ping = 10;
     for (int i = 0; i < 20; ++i) v.players.push_back({"p" + std::to_string(i), "J" + std::to_string(i), i == 1, 20});
     v.players.push_back({"yo", "VICE", false, 10});
     ui.step(v, Key::None); ui.step(v, Key::None);
-    CHECK(ui.screen().title == "Chile 2" && ui.screen().items.size() == online::Ui::kRows && ui.screen().items[0] == "J0   30 ms");
+    CHECK(ui.screen().title == "Sala 2" && ui.screen().items.size() == online::Ui::kRows && ui.screen().items[0] == "J0   30 ms");
     f.log.clear();
     ui.step(v, Key::Down); ui.step(v, Key::Ok);
     CHECK(f.log.empty() && ui.screen().help == "Ese jugador está ocupado.");
@@ -77,7 +77,7 @@ int main() {
     ui.step(v, Key::Back);
     CHECK(f.log == "retarp19 cancelar ");
     v.rival = {}; ui.step(v, Key::Back);
-    CHECK(ui.screen().title == "Chile 2");
+    CHECK(ui.screen().title == "Sala 2");
     v.rival = {"p3", "J3", false, 30}; v.invited = true; f.log.clear();
     ui.step(v, Key::None); ui.step(v, Key::Ok);
     CHECK(f.log == "sip3 ");
@@ -87,7 +87,7 @@ int main() {
     ui.step(v, Key::Back);
     CHECK(ui.screen().title == "PARTIDO");
     v.match = {}; ui.step(v, Key::None);
-    CHECK(ui.screen().title == "Chile 2");
+    CHECK(ui.screen().title == "Sala 2");
 
     // crear partida y salir
     f.log.clear();
@@ -103,5 +103,14 @@ int main() {
     online::Ui en(f, "VICE");
     en.step({}, Key::None);
     if (en.screen().help != "Looking for the server..." || en.screen().items[0] != "Create match" || en.screen().items[3] != "Name: VICE") return std::puts("inglés"), 1;
+    lobby::View w;
+    w.online = true;
+    w.rooms = {{"0", "Sala 1", 5, 16}, {"1", "Amigos", 2, 16}};  // un nombre propio no se toca
+    en.step(w, Key::Down); en.step(w, Key::Down); en.step(w, Key::Ok); en.step(w, Key::None);
+    if (en.screen().items != std::vector<std::string>{"Room 1   5/16", "Amigos   2/16"}) return std::puts("salas en inglés"), 1;
+    en.step(w, Key::Ok);
+    w.room = "0"; w.roomName = "Sala 1";
+    en.step(w, Key::None); en.step(w, Key::None);
+    if (en.screen().title != "Room 1") return std::puts("título en inglés"), 1;
     return 0;
 }

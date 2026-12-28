@@ -132,11 +132,11 @@ Adelantar y corregir (*rollback*) no cabe: un cuadro cuesta 11–12 ms de 16,7 y
 ## Pantallas
 
 ```
- NETWORK                     SALAS PÚBLICAS                CHILE 1            5/16
+ NETWORK                     SALAS PÚBLICAS                SALA 1             5/16
  ──────────────              ───────────────────────       ───────────────────────────
- ◉ CREAR PARTIDA             ◉ Chile 1        5/16         ◉ Jugador A   Libre    28 ms
-   ENTRAR CON CÓDIGO           Chile 2        2/16           Jugador B   Jugando  41 ms
-   SALAS PÚBLICAS              Chile 3        0/16           Jugador C   Libre    35 ms
+ ◉ CREAR PARTIDA             ◉ Sala 1         5/16         ◉ Jugador A   Libre    28 ms
+   ENTRAR CON CÓDIGO           Sala 2         2/16           Jugador B   Jugando  41 ms
+   SALAS PÚBLICAS              Sala 3         0/16           Jugador C   Libre    35 ms
    MI NOMBRE
                              ✕ Entrar   △ Volver           ✕ Retar      △ Volver
 

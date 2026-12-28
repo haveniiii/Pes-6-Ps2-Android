@@ -1,6 +1,6 @@
 """pes6_serie.py <carpeta> [-n 5]: el teléfono juega solo partidos online seguidos contra pes6_rival.py, sin descanso entre ellos.
 
-Antes: pes6_rival.py esperando en Chile 1 y el teléfono dentro de esa sala. Los dos juegos tienen la misma memoria (lockstep), así que las
+Antes: pes6_rival.py esperando en Sala 1 y el teléfono dentro de esa sala. Los dos juegos tienen la misma memoria (lockstep), así que las
 jugadas del teléfono se deciden leyendo la copia del Mac y se mandan por adb. Para a 80 °C de procesador, 43 °C o menos de 60 % de batería.
 Deja por partido telefono.log, mac.log red-*.txt y calor.txt (segundo, °C del procesador, °C de la batería, % de batería)."""
 import argparse, shutil, subprocess, sys, threading, time
@@ -118,7 +118,7 @@ def one(out, hands, running=False):
     known = set(sorted(rival.OUT.glob("[0-9]*-*"))[:-1 if running else None])
     for _ in range(40):  # de vuelta del partido la sala tarda en aparecer
         s = None if running else h.look()
-        if s and ("MAC" in s.marked or "Chile 1" in s.marked):
+        if s and ("MAC" in s.marked or "Sala 1" in s.marked or "Room 1" in s.marked):
             h.tap(agent.CRO)
         time.sleep(0 if running else 3)
         if new := set(rival.OUT.glob("[0-9]*-*")) - known:
