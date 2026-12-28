@@ -19,6 +19,8 @@
 <p align="center">
   <img src="docs/img/match.jpg" width="49%" alt="A match with the 2026 squads and touch controls">
   <img src="docs/img/menu.jpg" width="49%" alt="The start menu, with the PES 2026 switch">
+  <img src="docs/img/match-clean.jpg" width="49%" alt="Manchester City vs Arsenal, 2026 squads, touch controls hidden">
+  <img src="docs/img/match-2006.jpg" width="49%" alt="Barcelona vs Milan, original 2006 squads, touch controls hidden">
 </p>
 
 ---
