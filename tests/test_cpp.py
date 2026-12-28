@@ -100,6 +100,9 @@ class CppTest(unittest.TestCase):
     def test_online_touch(self):
         self._run("test_online_touch.cpp", std="c++20")
 
+    def test_chat(self):
+        self._run("test_chat.cpp")
+
     def test_online_end(self):
         self._run("test_online_end.cpp")
 
