@@ -181,7 +181,7 @@ private:
         std::vector<std::string> rows{tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name};
         if (kOptionsRow) rows.push_back(tr("Opciones del juego", "Game options"));
         show(tr("MULTIJUGADOR", "MULTIPLAYER"), rows,
-             v.online || m_cursor >= 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
+             v.online || m_cursor >= 3 ? help[m_cursor] : v.off ? tr("Esta versión ya no tiene online. Actualiza la app.", "This version no longer has online play. Update the app.") : m_offline);
         return true;
     }
 

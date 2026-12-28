@@ -33,7 +33,7 @@ int main() {
     CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty());  // sin servidor no se entra
     v.off = true;
     ui.step(v, Key::Ok);
-    CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty() && ui.screen().help == "El online de esta versión de prueba terminó.");
+    CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty() && ui.screen().help == "Esta versión ya no tiene online. Actualiza la app.");
     v.off = false;
     v.online = true;
 

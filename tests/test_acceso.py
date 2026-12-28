@@ -79,7 +79,7 @@ def test_consulta_de_la_app(cmd, tmp_path):
     server.server_close()
 
 
-LINK = "https://ejemplo.test/carpeta/a_b-1"
+LINK = "https://github.com/haveniiii/Pes-6-Ps2-Android/releases/tag/a_b-1"
 NEW = ("version", "4", "0.4", LINK, "Mejor audio.", "Better audio.")
 
 
@@ -116,11 +116,14 @@ public class Main { public static void main(String[] a) { for (int i = 1; i < a.
     src = Path(__file__).resolve().parents[1] / "recomp/android/java/org/ps2recomp/pes6/Novedad.java"
     subprocess.run(["javac", "-d", tmp_path, tmp_path / "Main.java", src], check=True, capture_output=True)
     good = "activa\n0.4\n" + LINK + "\nMejor audio.\nBetter audio."
-    bad = ["activa", good.replace("https", "http"), good.replace("https", "intent"), good + "\nmás", good.replace("0.4", "<b>"), "", "activa\n\n\n\n"]
+    bad = ["activa", good.replace("https", "http"), good.replace("https", "intent"), good.replace("haveniiii", "otro"), good.replace("github.com", "github.com.otro.test"),
+           good.replace("github.com", "githubxcom"), good.replace("Android/", "Android/../otro/"), good.replace("Android/", "Android/%2e%2e/otro/"), good.replace("Pes-6-Ps2-Android", "otro"), good + "\nmás", good.replace("0.4", "<b>"), "", "activa\n\n\n\n"]
     def go(lang):
         return subprocess.run(["java", "-cp", tmp_path, "org.ps2recomp.pes6.Main", lang, good, *bad], check=True, capture_output=True, text=True).stdout.splitlines()
     assert go("es") == ["0.4|" + LINK + "|Mejor audio."] + ["nada"] * len(bad)
     assert go("en")[0] == "0.4|" + LINK + "|Better audio."
+    good = good.replace(LINK, "https://github.com/haveniiii/Pes-6-Ps2-Android/releases/latest")  # la que lleva la app de respaldo
+    assert go("es")[0].split("|")[1].endswith("/releases/latest")
     good = "activa\n0.5\n-\nPídela.\nAsk for it."
     assert go("es")[0] == "0.5|-|Pídela."  # sin enlace
 

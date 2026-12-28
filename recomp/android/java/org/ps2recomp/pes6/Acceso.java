@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -26,7 +27,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class Acceso {
 
-    private static final String TAG = "Pes6Acceso", INHABILITADA = "inhabilitada";
+    private static final String TAG = "Pes6Acceso", INHABILITADA = "inhabilitada", SIN_ONLINE = "sin-online";
     private static final long ESPERA_MS = 4000;
 
     private Acceso() {}
@@ -40,9 +41,12 @@ final class Acceso {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("acceso", Context.MODE_PRIVATE); }
 
-    static boolean inhabilitada(Context c) {
+    static boolean inhabilitada(Context c) { return estado(c).equals(INHABILITADA); }
+
+    /** El último que dijo el servidor; "" si nunca respondió o la APK no lleva clave. */
+    private static String estado(Context c) {
         String clave = clave(c);
-        return clave != null && INHABILITADA.equals(prefs(c).getString(clave, ""));
+        return clave == null ? "" : prefs(c).getString(clave, "");
     }
 
     /** Para el nativo: el saludo al servidor de salas lleva la clave, y es el servidor quien corta el online. */
@@ -55,21 +59,27 @@ final class Acceso {
     static void entrar(Activity a, Runnable then) {
         String clave = clave(a);
         if (clave == null) { then.run(); return; }
-        pantalla(a, Idioma.t("Comprobando la versión de prueba...", "Checking the test version..."), null);
+        pantalla(a, Idioma.t("Comprobando la versión de prueba...", "Checking the test version..."));
         boolean[] done = {false};  // solo en el hilo de la pantalla
         Novedad[] nueva = {null};
+        boolean[] blocked = {false};
+        Runnable retry = () -> { blocked[0] = false; entrar(a, then); };
         Runnable decide = () -> {
             if (done[0] || a.isFinishing() || a.isDestroyed()) return;
             done[0] = true;
             if (!inhabilitada(a)) { avisar(a, nueva[0], then); return; }
-            pantalla(a, Idioma.t("Esta versión de prueba terminó.\nTus partidas guardadas siguen en el teléfono.",
-                    "This test version has ended.\nYour saved games are still on the phone."), () -> entrar(a, then));
+            blocked[0] = true;
+            bloqueada(a, nueva[0], retry);
         };
         new Handler(Looper.getMainLooper()).postDelayed(decide, ESPERA_MS);
         new Thread(() -> {
             Novedad n = consultar(a.getApplicationContext(), clave);
             Comentarios.esperar();
-            a.runOnUiThread(() -> { nueva[0] = n; decide.run(); });
+            a.runOnUiThread(() -> {
+                nueva[0] = n;
+                if (n != null && blocked[0] && !a.isFinishing() && !a.isDestroyed()) bloqueada(a, n, retry);  // la respuesta tardó más que la espera
+                else decide.run();
+            });
         }).start();
     }
 
@@ -80,7 +90,7 @@ final class Acceso {
             if (Registros.pedir(c, "/v1/acceso", body.getBytes(StandardCharsets.UTF_8), answer) != 200) return null;
         } catch (IOException e) { return null; }
         String s = answer.toString().split("\n", 2)[0];
-        if (s.equals("activa") || s.equals("sin-online") || s.equals(INHABILITADA)) prefs(c).edit().putString(clave, s).commit();
+        if (s.equals("activa") || s.equals(SIN_ONLINE) || s.equals(INHABILITADA)) prefs(c).edit().putString(clave, s).commit();
         return Novedad.leer(answer.toString(), Idioma.t("es", "en").equals("en"));
     }
 
@@ -91,27 +101,49 @@ final class Acceso {
     /** La personal lleva la ISO y no está en el enlace: solo se le dice que hay una nueva. */
     private static void avisar(Activity a, Novedad n, Runnable then) {
         if (n == null) { then.run(); return; }
-        boolean own = Dentro.hay(a.getPackageCodePath(), Dentro.ISO);
+        boolean own = personal(a), offline = estado(a).equals(SIN_ONLINE);
         IsoActivity.atras(a, then);
-        LinearLayout box = Estilo.pagina(a, Idioma.t("Versión nueva", "New version"), n.nombre, own ? "" : Idioma.t(
-                "Se instala encima y conserva tus partidas. No desinstales esta.", "It installs over this one and keeps your saves. Do not uninstall this one."));
+        LinearLayout box = Estilo.pagina(a, Idioma.t("Versión nueva", "New version"), n.nombre, own ? "" : encima());
         box.addView(Estilo.bloque(a, Idioma.t("Hay una versión nueva: ", "There is a new version: ") + n.nombre,
-                n.texto + (own ? Idioma.t("\nEsta copia personal se actualiza aparte.", "\nThis personal copy is updated separately.") : "")));
+                (offline ? Idioma.t("Esta versión ya no tiene online. Actualiza para seguir jugando online.\n", "This version no longer has online play. Update to keep playing online.\n") : "")
+                        + n.texto + (own ? Idioma.t("\nEsta copia personal se actualiza aparte.", "\nThis personal copy is updated separately.") : "")));
         LinearLayout row = new LinearLayout(a);
-        if (!own && !n.enlace.equals("-")) row.addView(Estilo.boton(a, Idioma.t("Descargar", "Download"), true, v -> {
-            try {
-                a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(n.enlace)).addCategory(Intent.CATEGORY_BROWSABLE));
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(a, Idioma.t("Este teléfono no tiene un navegador.", "This phone has no browser."), Toast.LENGTH_LONG).show();
-            }
-        }));
+        if (!own && n.conEnlace()) row.addView(actualizar(a, n.enlace));
         row.addView(Estilo.boton(a, own ? Idioma.t("Continuar", "Continue") : Idioma.t("Ahora no", "Not now"), own, v -> then.run()));
         box.addView(row);
     }
 
-    private static void pantalla(Activity a, String message, Runnable retry) {
+    /** Las partidas no se tocan: la nueva se instala encima. `n` es null sin internet o si el servidor no anunció una: queda la página oficial. */
+    private static void bloqueada(Activity a, Novedad n, Runnable retry) {
+        boolean own = personal(a);
+        LinearLayout box = Estilo.pagina(a, "PES6", n == null ? "" : n.nombre, own ? "" : encima());
+        box.addView(Estilo.bloque(a, Idioma.t("Versión de prueba", "Test version"),
+                Idioma.t("Esta versión ya no funciona. Actualiza para seguir jugando.", "This version no longer works. Update to keep playing.")
+                        + (own ? Idioma.t("\nEsta copia personal se actualiza aparte.", "\nThis personal copy is updated separately.") : "")));
+        LinearLayout row = new LinearLayout(a);
+        if (!own) row.addView(actualizar(a, n != null && n.conEnlace() ? n.enlace : Novedad.OFICIAL));
+        row.addView(Estilo.boton(a, Idioma.t("Volver a comprobar", "Check again"), own, v -> retry.run()));
+        box.addView(row);
+    }
+
+    private static boolean personal(Activity a) { return Dentro.hay(a.getPackageCodePath(), Dentro.ISO); }
+
+    private static String encima() {
+        return Idioma.t("Se instala encima y conserva tus partidas. No desinstales esta.", "It installs over this one and keeps your saves. Do not uninstall this one.");
+    }
+
+    private static View actualizar(Activity a, String enlace) {
+        return Estilo.boton(a, Idioma.t("Actualizar", "Update"), true, v -> {
+            try {
+                a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(enlace)).addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(a, Idioma.t("Este teléfono no tiene un navegador.", "This phone has no browser."), Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private static void pantalla(Activity a, String message) {
         LinearLayout box = Estilo.pagina(a, "PES6", "", "");
         box.addView(Estilo.bloque(a, Idioma.t("Versión de prueba", "Test version"), message));
-        if (retry != null) box.addView(Estilo.boton(a, Idioma.t("Volver a comprobar", "Check again"), true, v -> retry.run()));
     }
 }
