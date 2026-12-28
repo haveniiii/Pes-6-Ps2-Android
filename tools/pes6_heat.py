@@ -72,21 +72,24 @@ class Log(threading.Thread):
 
 def no_extra(look, tap):
     """En General Settings: sin alargue ni penales, para que el partido de prueba termine en los 90. Deja el cursor arriba, en lo que sigue."""
-    def on_row(s):  # el valor marcado no sale entre las opciones: en su fila queda solo el nombre
-        return s.marked in ("Yes", "No") and not any(abs(at[1] - s.options["Match Type : EX."][1]) < 3 for o, at in s.options.items() if o != "Match Type : EX.")
-    for button, there in ((DOWN, on_row), (UP, lambda s: s.marked.startswith("To "))):
-        for _ in range(14):
+    for row in ("Match Type : EX.", "PK"):
+        for _ in range(40):
             s = look()
             if s.title != "General Settings":
                 return
-            if there(s):
-                break
-            tap(button)
+            if s.at and abs(s.at[1] - s.options[row][1]) < 4:
+                if s.marked == "No":
+                    break
+                tap(LEFT)  # Yes, Golden goal, Silver goal, No
+            else:
+                tap(DOWN)
             time.sleep(.4)
-        if button == DOWN and there(s) and s.marked == "Yes":
-            tap(RIGHT)
-            time.sleep(.4)
-            print("alargue y penales:", look().marked, flush=True)
+        print(row, look().marked, flush=True)
+    for _ in range(14):
+        if look().marked.startswith("To "):
+            return
+        tap(UP)
+        time.sleep(.4)
 
 
 def drive(log, matches, note):
