@@ -43,10 +43,12 @@ class Local(agent.Player):
         time.sleep(hold)
 
     def match_time(self):
-        """El partido de siempre: 5 minutos."""
+        """El partido de siempre: 5 minutos, sin alargue ni penales."""
         s = self.menu.look()
         if s.title != "General Settings":
             return
+        h.no_extra(self.menu.look, self.menu.tap)
+        s = self.menu.look()
         value = lambda s: next((o for o, at in s.options.items() if abs(at[1] - s.options["Match Time"][1]) < 3 and o != "Match Time"), "")
         for _ in range(12):  # la lista da la vuelta: por arriba se llega antes
             if s.marked in ("Match Time", value(s)):

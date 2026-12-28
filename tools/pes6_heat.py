@@ -54,7 +54,7 @@ class Log(threading.Thread):
 
     def __init__(self, path):
         super().__init__(daemon=True)
-        self.clock, self.scene, self.menu, self.moved, self.out = 0, "", False, time.time(), open(path, "w")
+        self.clock, self.scene, self.menu, self.moved, self.out, self.short = 0, "", False, time.time(), open(path, "w"), False
         self.stream = subprocess.Popen([ADB, "shell", f"tail -n +1 -f {FILES}/pes6.log"], stdout=subprocess.PIPE, text=True, errors="replace", stdin=subprocess.DEVNULL)
 
     def run(self):
@@ -68,6 +68,25 @@ class Log(threading.Thread):
                 self.scene = m[1]
             if m := re.search(r"activate (\d+) \(0x008f6000", line):
                 self.menu = m[1] == "13"
+
+
+def no_extra(look, tap):
+    """En General Settings: sin alargue ni penales, para que el partido de prueba termine en los 90. Deja el cursor arriba, en lo que sigue."""
+    def on_row(s):  # el valor marcado no sale entre las opciones: en su fila queda solo el nombre
+        return s.marked in ("Yes", "No") and not any(abs(at[1] - s.options["Match Type : EX."][1]) < 3 for o, at in s.options.items() if o != "Match Type : EX.")
+    for button, there in ((DOWN, on_row), (UP, lambda s: s.marked.startswith("To "))):
+        for _ in range(14):
+            s = look()
+            if s.title != "General Settings":
+                return
+            if there(s):
+                break
+            tap(button)
+            time.sleep(.4)
+        if button == DOWN and there(s) and s.marked == "Yes":
+            tap(RIGHT)
+            time.sleep(.4)
+            print("alargue y penales:", look().marked, flush=True)
 
 
 def drive(log, matches, note):
@@ -88,6 +107,10 @@ def drive(log, matches, note):
         matches -= 1
         tap(CRO)  # la primera opción: otra vez con los mismos equipos
         time.sleep(4)
+    elif s.title == "General Settings" and not log.short and not os.environ.get("PES6_ALARGUE"):
+        log.short = True
+        no_extra(look, tap)
+        return matches
     elif "Highlights" in words:
         time.sleep(12)  # que se midan: bajaban
         tap(START, .2)
