@@ -33,7 +33,8 @@ final class Multijugador extends View {
 
     private static final int ROW = 1, TYPE = 2, OK = 3, BACK = 4, SCROLL = 5;
     private static final int LIST = 0, CODE = 1;
-    private static final String CODE_KEYS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", NAME_KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";  // Ui::kCodeLetters y kNameLetters
+    private static final String[] KEYS = {"1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+    private static final String NOT_IN_CODES = "01ILO";  // se confunden entre sí: los códigos nunca las llevan (LETTERS de salas.py)
     private static final float H = 448, LEFT_W = 270, PANEL_W = 330, GAP = 24, BAR = 36, HELP = 383, FOOT = 407;
 
     /** Algo que se puede tocar. */
@@ -205,16 +206,22 @@ final class Multijugador extends View {
             char ch = spelled.charAt(i * 3 + 1);
             if (ch != '_') text(c, String.valueOf(ch), r.centerX(), r.centerY() + 8.5f, 25, 0xFF1A1A1A, Paint.Align.CENTER, cell);
         }
-        final String all = kind == CODE ? CODE_KEYS : NAME_KEYS;
-        final int across = 10;
-        final float kw = wide / across;
-        for (int i = 0; i < all.length(); i++) {
-            float x = left + i % across * kw, y = 108 + i / across * 53;
-            String letter = all.substring(i, i + 1);
-            Spot s = add(x + 2, y, x + kw - 2, y + 47, TYPE, 0, letter);
+        final float kw = wide / 10;
+        for (int i = 0; i < KEYS.length; i++) {
+            final boolean space = kind != CODE && i == KEYS.length - 1;
+            final float y = 106 + i * 54, from = left + (wide - (KEYS[i].length() + (space ? 3 : 0)) * kw) / 2;
+            for (int j = 0; j < KEYS[i].length(); j++) {
+                String letter = KEYS[i].substring(j, j + 1);
+                RectF r = new RectF(from + j * kw + 2, y, from + (j + 1) * kw - 2, y + 48);
+                boolean off = kind == CODE && NOT_IN_CODES.contains(letter);
+                pill(c, r, !off && pressed(add(r.left, r.top, r.right, r.bottom, TYPE, 0, letter)), off);
+                text(c, letter, r.centerX(), r.centerY() + 7.5f, 22, off ? 0xFF7B8583 : 0xFF1A1A1A, Paint.Align.CENTER, kw);
+            }
+            if (!space) continue;
+            float x = from + KEYS[i].length() * kw;
+            Spot s = add(x + 2, y, x + 3 * kw - 2, y + 48, TYPE, 0, " ");
             pill(c, s.at, pressed(s), false);
-            if (letter.equals(" ")) fill(c, s.at.centerX() - 13, s.at.centerY() + 5, s.at.centerX() + 13, s.at.centerY() + 8, 0xFF1A1A1A, 0xFF1A1A1A, false);
-            else text(c, letter, s.at.centerX(), s.at.centerY() + 7.5f, 22, 0xFF1A1A1A, Paint.Align.CENTER, kw);
+            text(c, Idioma.t("Espacio", "Space"), s.at.centerX(), s.at.centerY() + 6.5f, 18, 0xFF1A1A1A, Paint.Align.CENTER, 3 * kw);
         }
         Spot erase = add(left, 326, left + wide / 2 - 6, 370, TYPE, 0, "\b"), ok = add(left + wide / 2 + 6, 326, left + wide, 370, OK, 0, "");
         pill(c, erase.at, pressed(erase), false);
@@ -259,7 +266,7 @@ final class Multijugador extends View {
 
     private boolean pressed(Spot s) { return inside && s.same(down); }
 
-    /** Botón de lista del juego: gris verdoso, o amarillo si es el elegido. */
+    /** Botón de lista del juego: gris verdoso, amarillo si es el elegido, o apagado si no se puede tocar. */
     private void pill(Canvas c, RectF r, boolean on, boolean off) {
         p.setColor(0x50000000);
         c.drawRoundRect(new RectF(r.left + 2, r.top + 2.5f, r.right + 2, r.bottom + 2.5f), 4, 4, p);
@@ -269,7 +276,7 @@ final class Multijugador extends View {
         }
         p.setColor(on ? 0xFF6D5C14 : 0xFF39444A);
         c.drawRoundRect(r, 4, 4, p);
-        p.setShader(new LinearGradient(r.left, 0, r.right, 0, on ? 0xFFD0B132 : 0xFFD2DAD3, on ? 0xFFD0B132 : 0xFF9FB0AE, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(r.left, 0, r.right, 0, on ? 0xFFD0B132 : off ? 0xFF9BA3A0 : 0xFFD2DAD3, on ? 0xFFD0B132 : off ? 0xFF8B9491 : 0xFF9FB0AE, Shader.TileMode.CLAMP));
         p.setAlpha(255);
         c.drawRoundRect(new RectF(r.left + 1.2f, r.top + 1.2f, r.right - 1.2f, r.bottom - 1.2f), 3, 3, p);
         p.setShader(null);
