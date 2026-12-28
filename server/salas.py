@@ -48,7 +48,8 @@ TIMEOUT, INVITE_S, CODE_S = 15.0, 30.0, 600.0
 ROOM_MAX = 16
 MAX_CLIENTS, MAX_PER_IP = 2000, 16
 REQUESTS_PER_S, RELAY_BYTES_PER_S = 20, 80_000
-DECLINED_S = 30.0  # tras un rechazo, cuánto espera para volver a retar a la misma persona
+DECLINES, DECLINED_S = 3, 25.0  # rechazos seguidos de la misma persona que se permiten, y la espera después
+DECLINES_S = 120.0  # sin rechazos en este tiempo, la cuenta parte de cero
 TRIES, TRIES_S = 10, 60.0  # códigos errados por IP
 
 log = logging.getLogger("salas")
@@ -103,7 +104,7 @@ class Server(asyncio.DatagramProtocol):
         self.clients = {}  # dirección -> Client
         self.codes = {}    # código -> (Client, vence)
         self.invites = {}  # (quien reta, retado) -> vence
-        self.declined = {}  # (ip de quien retó, id de quien rechazó) -> hasta cuándo
+        self.declined = {}  # (ip de quien retó, id de quien rechazó) -> (cuántos seguidos, hasta cuándo valen)
         self.tries = {}    # ip -> [errores, desde]
         self.transport = None
 
@@ -268,7 +269,8 @@ class Server(asyncio.DatagramProtocol):
         busy = c.match or o.match or any(k != (c, o) and (c is k[0] or o in k) for k in self.invites)
         if busy:
             return self.send(c, ERROR, why="busy")
-        if (c, o) not in self.invites and self.declined.get((c.addr[0], o.id), 0) > now:
+        count, end = self.declined.get((c.addr[0], o.id), (0, 0))
+        if (c, o) not in self.invites and count >= DECLINES and end > now:
             return self.send(c, ERROR, why="wait")
         self.invites.setdefault((c, o), now + INVITE_S)
         self.show_invite(c, c, o)
@@ -281,10 +283,13 @@ class Server(asyncio.DatagramProtocol):
         a = next((a for a, b in self.invites if b is c and a.id == pid), None)
         if a is None:
             return None if c.match else self.send(c, ERROR, why="gone")
+        key, now = (a.addr[0], c.id), self.clock()
+        count, end = self.declined.pop(key, (0, 0))
         if ok:
             return self.start(a, c)
         del self.invites[a, c]
-        self.declined[a.addr[0], c.id] = self.clock() + DECLINED_S
+        count = count + 1 if end > now else 1
+        self.declined[key] = count, now + (DECLINED_S if count >= DECLINES else DECLINES_S)
         self.send(a, ERROR, why="declined")
 
     def drop_code(self, c):
@@ -352,7 +357,7 @@ class Server(asyncio.DatagramProtocol):
             del self.invites[a, b]
             self.send(a, ERROR, why="expired")
             self.send(b, ERROR, why="expired")
-        self.declined = {k: end for k, end in self.declined.items() if end > now}
+        self.declined = {k: d for k, d in self.declined.items() if d[1] > now}
         self.tries = {ip: t for ip, t in self.tries.items() if now - t[1] < TRIES_S}
 
 

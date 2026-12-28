@@ -91,13 +91,21 @@ def test_room_invite_accept_and_return(net):
     a.ask(s.INVITE_Q, player=b.id)
     assert last(b.got(), s.INVITE)["from"] == a.id + "|J1"
     assert last(c.ask(s.INVITE_Q, player=b.id), s.ERROR)["why"] == "busy"
-    b.ask(s.ANSWER, player=a.id, ok=0)
-    assert last(a.got(), s.ERROR)["why"] == "declined"
+    for n in range(s.DECLINES):  # tres seguidos se permiten
+        if n:
+            a.ask(s.INVITE_Q, player=b.id)
+            assert last(b.got(), s.INVITE)["from"] == a.id + "|J1"
+        b.ask(s.ANSWER, player=a.id, ok=0)
+        assert last(a.got(), s.ERROR)["why"] == "declined"
     assert last(a.ask(s.INVITE_Q, player=b.id), s.ERROR)["why"] == "wait" and not b.got()  # sin insistir
     c.ask(s.INVITE_Q, player=b.id)
     assert last(b.got(), s.INVITE)["from"] == c.id + "|J3"
     b.ask(s.ANSWER, player=c.id, ok=0), c.got()  # a los demás no les afecta
-    net.now += s.DECLINED_S
+    net.now += s.DECLINED_S - 1
+    assert last(a.ask(s.INVITE_Q, player=b.id), s.ERROR)["why"] == "wait"
+    net.now += 1
+    a.ask(s.INVITE_Q, player=b.id), b.got()
+    b.ask(s.ANSWER, player=a.id, ok=0), a.got()  # la cuenta partió de nuevo: con uno no hay espera
     a.ask(s.INVITE_Q, player=b.id)
     assert last(b.ask(s.ANSWER, player=a.id, ok=1), s.MATCH)["side"] == "1"
     assert last(c.ask(s.INVITE_Q, player=a.id), s.ERROR)["why"] == "busy"

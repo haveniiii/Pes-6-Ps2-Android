@@ -123,7 +123,7 @@ private:
         if (e == "self") return tr("Ese código es tuyo.", "That is your own code.");
         if (e == "tries") return tr("Demasiados intentos. Espera un minuto.", "Too many attempts. Wait a minute.");
         if (e == "declined") return tr("Tu reto fue rechazado.", "Your challenge was declined.");
-        if (e == "wait") return tr("Te rechazó hace poco. Espera un momento.", "You were just declined. Wait a moment.");
+        if (e == "wait") return tr("Te rechazó varias veces. Espera unos segundos.", "You were declined several times. Wait a few seconds.");
         if (e == "expired") return tr("Se acabó el tiempo.", "Time ran out.");
         return tr("No se pudo.", "It did not work.");
     }
