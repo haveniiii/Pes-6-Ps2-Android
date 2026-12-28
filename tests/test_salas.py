@@ -93,6 +93,11 @@ def test_room_invite_accept_and_return(net):
     assert last(c.ask(s.INVITE_Q, player=b.id), s.ERROR)["why"] == "busy"
     b.ask(s.ANSWER, player=a.id, ok=0)
     assert last(a.got(), s.ERROR)["why"] == "declined"
+    assert last(a.ask(s.INVITE_Q, player=b.id), s.ERROR)["why"] == "wait" and not b.got()  # sin insistir
+    c.ask(s.INVITE_Q, player=b.id)
+    assert last(b.got(), s.INVITE)["from"] == c.id + "|J3"
+    b.ask(s.ANSWER, player=c.id, ok=0), c.got()  # a los demás no les afecta
+    net.now += s.DECLINED_S
     a.ask(s.INVITE_Q, player=b.id)
     assert last(b.ask(s.ANSWER, player=a.id, ok=1), s.MATCH)["side"] == "1"
     assert last(c.ask(s.INVITE_Q, player=a.id), s.ERROR)["why"] == "busy"

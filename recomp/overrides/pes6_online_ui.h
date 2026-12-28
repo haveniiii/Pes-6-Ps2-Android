@@ -88,7 +88,15 @@ public:
             show(tr("PARTIDO", "MATCH"), {tr("Rival: ", "Opponent: ") + v.match.name}, tr("Preparando el partido...", "Preparing the match..."));
             return true;
         }
-        if (!v.rival.id.empty()) return challenge(v, k), true;
+        if (v.invited && !v.rival.id.empty() && muted(v.rival.id, v.rival.name)) {  // ni se ve; se rechaza una vez, no en cada cuadro
+            if (m_refused != v.rival.id || (m_frame - m_refusedAt) % 60 == 0) m_r.answer(v.rival.id, false), m_refusedAt = m_frame;
+            m_refused = v.rival.id;
+        } else if (!v.rival.id.empty()) {
+            m_refused.clear();
+            return challenge(v, k), true;
+        } else {
+            m_refused.clear();
+        }
         if (m_inChallenge) { m_inChallenge = false; m_cursor = 0; k = Key::None; }  // esa tecla era para el reto
         switch (m_page) {
         case Page::Root: return root(v, k);
@@ -113,8 +121,20 @@ private:
         if (e == "self") return tr("Ese código es tuyo.", "That is your own code.");
         if (e == "tries") return tr("Demasiados intentos. Espera un minuto.", "Too many attempts. Wait a minute.");
         if (e == "declined") return tr("Tu reto fue rechazado.", "Your challenge was declined.");
+        if (e == "wait") return tr("Te rechazó hace poco. Espera un momento.", "You were just declined. Wait a moment.");
         if (e == "expired") return tr("Se acabó el tiempo.", "Time ran out.");
         return tr("No se pudo.", "It did not work.");
+    }
+
+    // Silenciados mientras la app siga abierta. Sin cuentas, el id cambia al reconectarse: también vale el nombre.
+    struct Muted { std::string id, name; };
+    static inline std::vector<Muted> s_muted;
+    static bool is(const Muted &m, const std::string &id, const std::string &name) { return m.id == id || m.name == name; }
+    static bool muted(const std::string &id, const std::string &name) {
+        return std::any_of(s_muted.begin(), s_muted.end(), [&](const Muted &m) { return is(m, id, name); });
+    }
+    static void unmute(const std::string &id, const std::string &name) {
+        s_muted.erase(std::remove_if(s_muted.begin(), s_muted.end(), [&](const Muted &m) { return is(m, id, name); }), s_muted.end());
     }
 
     static std::string nameOf(const std::string &row) { return row.substr(0, row.find("   ")); }  // sin el ping ni los conectados, que cambian solos
@@ -231,11 +251,14 @@ private:
         for (const lobby::Player &p : v.players) {
             if (p.id == v.self) continue;
             who.push_back(&p);
-            items.push_back(p.name + "   " + (p.busy ? std::string(tr("Jugando", "Playing")) : std::to_string(p.ping + v.ping) + " ms"));
+            items.push_back(p.name + "   " + (muted(p.id, p.name) ? std::string(tr("Silenciado", "Muted")) : p.busy ? std::string(tr("Jugando", "Playing")) : std::to_string(p.ping + v.ping) + " ms"));
         }
         move(k, items.size());
         if (k == Key::Ok && !who.empty()) {
-            if (const lobby::Player &p = *who[static_cast<size_t>(m_cursor)]; !p.busy) m_r.invite(p.id);
+            if (const lobby::Player &p = *who[static_cast<size_t>(m_cursor)]; muted(p.id, p.name)) {
+                unmute(p.id, p.name);
+                notice(p.name + tr(" ya puede retarte otra vez.", " can challenge you again."));
+            } else if (!p.busy) m_r.invite(p.id);
             else notice(why("busy"));
         }
         show(roomLabel(v.roomName), items.empty() ? std::vector<std::string>{tr("Nadie más por ahora", "Nobody else yet")} : items,
@@ -245,9 +268,13 @@ private:
     void challenge(const lobby::View &v, Key k) {
         if (!m_inChallenge) { m_inChallenge = true; m_cursor = 0; k = Key::None; }
         if (v.invited) {
-            move(k, 2);
+            move(k, 3);
+            if (k == Key::Ok && m_cursor == 2) {
+                s_muted.push_back({v.rival.id, v.rival.name});
+                notice(v.rival.name + tr(" ya no puede retarte. Tócalo en la sala para deshacerlo.", " can no longer challenge you. Tap them in the room to undo it."));
+            }
             if (k == Key::Ok || k == Key::Back) m_r.answer(v.rival.id, k == Key::Ok && m_cursor == 0);
-            show(tr("RETO", "CHALLENGE"), {tr("Aceptar", "Accept"), tr("Rechazar", "Decline")}, v.rival.name + tr(" te reta a un partido. Ping: ", " challenges you to a match. Ping: ") + std::to_string(v.rival.ping) + " ms.");
+            show(tr("RETO", "CHALLENGE"), {tr("Aceptar", "Accept"), tr("Rechazar", "Decline"), tr("Silenciar a ", "Mute ") + v.rival.name}, v.rival.name + tr(" te reta a un partido. Ping: ", " challenges you to a match. Ping: ") + std::to_string(v.rival.ping) + " ms.");
         } else {
             if (k == Key::Ok || k == Key::Back) m_r.cancel();
             show(tr("RETO", "CHALLENGE"), {tr("Cancelar", "Cancel")}, tr("Esperando la respuesta de ", "Waiting for a reply from ") + v.rival.name + "...");
@@ -255,10 +282,10 @@ private:
     }
 
     Requests &m_r;
-    std::string m_name, m_offline, m_edit, m_notice;
+    std::string m_name, m_offline, m_edit, m_notice, m_refused;
     Page m_page = Page::Root;
     Screen m_screen;
-    int m_cursor = 0, m_top = 0, m_frame = 0, m_since = 0, m_noticeEnd = 0;
+    int m_cursor = 0, m_top = 0, m_frame = 0, m_since = 0, m_noticeEnd = 0, m_refusedAt = 0;
     size_t m_at = 0;
     bool m_waiting = false, m_inChallenge = false, m_options = false;
 };

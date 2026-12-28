@@ -20,7 +20,7 @@ Todo es UDP en un puerto, el mismo socket del partido: así la dirección que ve
    21 BYE
   servidor -> teléfono
     2 WELCOME token id
-    8 ERROR   why = gone busy full self tries declined expired off (APK de prueba sin online: acceso.py)
+    8 ERROR   why = gone busy full self tries declined expired wait off (APK de prueba sin online: acceso.py)
    12 MATCH   session side peer local delay name
 
 UDP pierde paquetes: cada HELLO se contesta con WELCOME y con todo lo vigente (sala, código, reto o partido), así que un
@@ -48,6 +48,7 @@ TIMEOUT, INVITE_S, CODE_S = 15.0, 30.0, 600.0
 ROOM_MAX = 16
 MAX_CLIENTS, MAX_PER_IP = 2000, 16
 REQUESTS_PER_S, RELAY_BYTES_PER_S = 20, 80_000
+DECLINED_S = 30.0  # tras un rechazo, cuánto espera para volver a retar a la misma persona
 TRIES, TRIES_S = 10, 60.0  # códigos errados por IP
 
 log = logging.getLogger("salas")
@@ -102,6 +103,7 @@ class Server(asyncio.DatagramProtocol):
         self.clients = {}  # dirección -> Client
         self.codes = {}    # código -> (Client, vence)
         self.invites = {}  # (quien reta, retado) -> vence
+        self.declined = {}  # (ip de quien retó, id de quien rechazó) -> hasta cuándo
         self.tries = {}    # ip -> [errores, desde]
         self.transport = None
 
@@ -266,6 +268,8 @@ class Server(asyncio.DatagramProtocol):
         busy = c.match or o.match or any(k != (c, o) and (c is k[0] or o in k) for k in self.invites)
         if busy:
             return self.send(c, ERROR, why="busy")
+        if (c, o) not in self.invites and self.declined.get((c.addr[0], o.id), 0) > now:
+            return self.send(c, ERROR, why="wait")
         self.invites.setdefault((c, o), now + INVITE_S)
         self.show_invite(c, c, o)
         self.show_invite(o, c, o)
@@ -280,6 +284,7 @@ class Server(asyncio.DatagramProtocol):
         if ok:
             return self.start(a, c)
         del self.invites[a, c]
+        self.declined[a.addr[0], c.id] = self.clock() + DECLINED_S
         self.send(a, ERROR, why="declined")
 
     def drop_code(self, c):
@@ -347,6 +352,7 @@ class Server(asyncio.DatagramProtocol):
             del self.invites[a, b]
             self.send(a, ERROR, why="expired")
             self.send(b, ERROR, why="expired")
+        self.declined = {k: end for k, end in self.declined.items() if end > now}
         self.tries = {ip: t for ip, t in self.tries.items() if now - t[1] < TRIES_S}
 
 

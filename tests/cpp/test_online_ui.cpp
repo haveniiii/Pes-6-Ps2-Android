@@ -94,6 +94,26 @@ int main() {
     v.match = {}; ui.step(v, Key::None);
     CHECK(ui.screen().title == "Sala 2");
 
+    // silenciar a quien reta sin parar, y deshacerlo
+    v.rival = {"p3", "J3", false, 30}; v.invited = true; f.log.clear();
+    ui.step(v, Key::None);
+    CHECK(ui.screen().items.size() == 3 && ui.tap(2, "Silenciar a J3"));
+    ui.step(v, Key::Ok);
+    CHECK(f.log == "nop3 ");
+    v.rival = {}; ui.step(v, Key::None);
+    f.log.clear();
+    v.rival = {"p99", "J3", false, 30};  // volvió con otro id
+    for (int i = 0; i < 30; ++i) ui.step(v, Key::None);
+    CHECK(f.log == "nop99 " && ui.screen().title == "Sala 2");
+    v.rival = {"p4", "J4", false, 30}; ui.step(v, Key::None);
+    CHECK(ui.screen().title == "RETO");  // los demás sí pueden
+    v.rival = {}; v.invited = false; ui.step(v, Key::None);
+    ui.scroll(-99); ui.step(v, Key::None);
+    f.log.clear();
+    CHECK(ui.screen().items[3] == "J3   Silenciado" && ui.tap(3, "J3   Silenciado"));
+    ui.step(v, Key::Ok); ui.step(v, Key::None);
+    CHECK(f.log.empty() && ui.screen().items[3] == "J3   30 ms" && ui.screen().help == "J3 ya puede retarte otra vez.");
+
     // crear partida y salir
     f.log.clear();
     ui.step(v, Key::Back); v.room.clear(); v.players.clear();
