@@ -97,6 +97,9 @@ class CppTest(unittest.TestCase):
     def test_disc_id(self):
         self._run("test_disc_id.cpp")
 
+    def test_online_touch(self):
+        self._run("test_online_touch.cpp", std="c++20")
+
     def test_online_end(self):
         self._run("test_online_end.cpp")
 

@@ -28,12 +28,12 @@ int main() {
     online::Ui ui(f, "VICE");
     lobby::View v;
     v.self = "yo";
-    CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 4 && ui.screen().help == "Buscando el servidor...");
+    CHECK(ui.step(v, Key::None) && ui.screen().items.size() == 5 && ui.screen().help == "Buscando el servidor...");
     ui.step(v, Key::Ok);
-    CHECK(ui.screen().title == "NETWORK" && f.log.empty());  // sin servidor no se entra
+    CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty());  // sin servidor no se entra
     v.off = true;
     ui.step(v, Key::Ok);
-    CHECK(ui.screen().title == "NETWORK" && f.log.empty() && ui.screen().help == "El online de esta versión de prueba terminó.");
+    CHECK(ui.screen().title == "MULTIJUGADOR" && f.log.empty() && ui.screen().help == "El online de esta versión de prueba terminó.");
     v.off = false;
     v.online = true;
 
@@ -48,11 +48,11 @@ int main() {
     CHECK(f.log == "visto " && ui.screen().help == "Ya no está disponible.");
     ui.step(v, Key::Back);
     for (int i = 0; i < 250; ++i) ui.step(v, Key::None);
-    CHECK(ui.screen().title == "NETWORK" && ui.screen().help != "Ya no está disponible.");
+    CHECK(ui.screen().title == "MULTIJUGADOR" && ui.screen().help != "Ya no está disponible.");
 
     // salas, reto propio y reto ajeno
     f.log.clear();
-    ui.step(v, Key::Up); ui.step(v, Key::Up); ui.step(v, Key::Ok);
+    ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::Ok);
     for (int i = 0; i < 3; ++i) ui.step(v, Key::None);
     CHECK(ui.screen().title == "SALAS PÚBLICAS" && f.log == "salas ");
     v.rooms = {{"0", "Sala 1", 5, 16}, {"1", "Sala 2", 2, 16}};
@@ -69,6 +69,11 @@ int main() {
     CHECK(f.log.empty() && ui.screen().help == "Ese jugador está ocupado.");
     ui.step(v, Key::Up); ui.step(v, Key::Up);
     CHECK(ui.screen().items.back() == "J19   30 ms" && ui.screen().cursor == static_cast<int>(online::Ui::kRows) - 1);
+    CHECK(ui.screen().above == 11 && ui.screen().below == 0);
+    ui.scroll(-4); ui.step(v, Key::None);
+    CHECK(ui.screen().above == 7 && ui.screen().below == 4 && ui.screen().items[0] == "J7   30 ms");
+    ui.scroll(99); ui.step(v, Key::None);
+    CHECK(ui.screen().above == 11 && ui.screen().items.back() == "J19   30 ms");
     ui.step(v, Key::Ok);
     CHECK(f.log == "retarp19 ");
     v.rival = {"p19", "J19", false, 30};
@@ -92,13 +97,32 @@ int main() {
     // crear partida y salir
     f.log.clear();
     ui.step(v, Key::Back); v.room.clear(); v.players.clear();
-    ui.step(v, Key::Back); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::None);
-    CHECK(ui.screen().title == "NETWORK" && ui.screen().cursor == 0);
+    ui.step(v, Key::Back); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::Down); ui.step(v, Key::None);
+    CHECK(ui.screen().title == "MULTIJUGADOR" && ui.screen().cursor == 0);
     f.log.clear();
     ui.step(v, Key::Ok); v.code = "K7M4Q2"; ui.step(v, Key::None);
     CHECK(f.log == "codigo " && ui.screen().items[0] == "Código: K7M4Q2");
     ui.step(v, Key::Back); v.code.clear();
     CHECK(ui.step(v, Key::Back) == false);
+
+    // tocar en vez de usar los botones
+    ui.step(v, Key::None);
+    CHECK(!ui.tap(9, "x") && !ui.tap(1, "Crear partida") && ui.tap(1, "Entrar con código"));
+    ui.step(v, Key::Ok); ui.step(v, Key::None);
+    CHECK(ui.screen().kind == online::Kind::Code && !ui.tap(0, ui.screen().items[0]));
+    for (char c : std::string("K7M0\b4Q22")) ui.type(c);  // el 0 no existe en los códigos; al final se queda en el último hueco
+    f.log.clear(); ui.step(v, Key::Ok);
+    CHECK(f.log == "usarK74Q22 " || (std::puts(f.log.c_str()), false));
+    ui.type('\b'); ui.type('\b'); ui.step(v, Key::None);
+    CHECK(ui.screen().items[0] == " K  7  4  Q [_] _ ");
+    ui.step(v, Key::Back); ui.step(v, Key::None);
+    CHECK(ui.tap(3, "Nombre: VICE"));
+    ui.step(v, Key::Ok); ui.step(v, Key::None); ui.type('N'); ui.type('A'); f.log.clear(); ui.step(v, Key::Ok); ui.step(v, Key::None);
+    CHECK(f.log == "nombreVICENA " && ui.screen().kind == online::Kind::List);
+    CHECK(ui.tap(2, "Salas públicas")); ui.step(v, Key::Ok); ui.step(v, Key::None);
+    CHECK(ui.tap(1, "Sala 2   9/16") && !ui.tap(1, "Sala 1   5/16"));  // cambió la gente, no la sala
+    ui.step(v, Key::Back); ui.step(v, Key::None);
+    CHECK(!ui.wantsOptions() && ui.tap(4, "Opciones del juego") && !ui.step(v, Key::Ok) && ui.wantsOptions());
     setenv("PES6_LANG", "en", 1);
     online::Ui en(f, "VICE");
     en.step({}, Key::None);

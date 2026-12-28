@@ -1,4 +1,4 @@
-// Páginas del menú NETWORK, sin nada del juego: del estado del servidor y los botones sale qué mostrar y qué pedir.
+// Páginas del menú Multijugador (NETWORK del menú principal), sin nada del juego: del estado del servidor y los botones sale qué mostrar y qué pedir.
 #pragma once
 #include <algorithm>
 #include <string>
@@ -10,11 +10,14 @@
 namespace pes6::online {
 
 enum class Key { None, Up, Down, Left, Right, Ok, Back };
+enum class Kind { List, Code, Name };  // las dos últimas se escriben letra a letra
 
 struct Screen {
     std::string title, help;
     std::vector<std::string> items;
     int cursor = 0;
+    Kind kind = Kind::List;
+    int above = 0, below = 0;  // filas que no caben
     bool operator==(const Screen &) const = default;
 };
 
@@ -45,7 +48,34 @@ public:
     void offline(const std::string &text) { m_offline = text; }
     void notice(const std::string &text) { m_notice = text; m_noticeEnd = m_frame + 240; }
 
-    // Un paso por cuadro. Devuelve false cuando se sale del menú NETWORK.
+    // Toque en una fila: queda como si el cursor estuviera ahí, y el paso siguiente la confirma. `label` es lo que se veía al tocar: si la
+    // lista cambió entre medio (alguien entró o salió), no se elige a otro.
+    bool tap(int row, const std::string &label) {
+        if (m_screen.kind != Kind::List || row < 0 || row >= static_cast<int>(m_screen.items.size()) || nameOf(m_screen.items[static_cast<size_t>(row)]) != nameOf(label)) return false;
+        m_cursor = m_top + row;
+        return true;
+    }
+
+    // Arrastrar una lista que no cabe: la ventana sigue al cursor, así que se mueve el cursor a su última fila.
+    void scroll(int rows) {
+        if (m_screen.above + m_screen.below > 0) m_cursor = std::clamp(m_top + rows, 0, m_top + m_screen.below) + static_cast<int>(kRows) - 1;
+    }
+
+    // Tecla de la pantalla táctil: una letra, o '\b' para borrar.
+    void type(char c) {
+        if (m_screen.kind == Kind::List || m_edit.empty()) return;
+        if (c == '\b') {
+            if (m_edit[m_at] == ' ' && m_at > 0) --m_at;
+            m_edit[m_at] = ' ';
+        } else if (std::string(m_screen.kind == Kind::Code ? kCodeLetters : kNameLetters).find(c) != std::string::npos) {
+            m_edit[m_at] = c;
+            if (m_at + 1 < m_edit.size()) ++m_at;
+        }
+    }
+
+    bool wantsOptions() const { return m_options; }  // se salió para abrir las opciones del juego
+
+    // Un paso por cuadro. Devuelve false cuando se sale del menú.
     bool step(const lobby::View &v, Key k) {
         ++m_frame;
         if (!v.error.empty()) {
@@ -87,6 +117,8 @@ private:
         return tr("No se pudo.", "It did not work.");
     }
 
+    static std::string nameOf(const std::string &row) { return row.substr(0, row.find("   ")); }  // sin el ping ni los conectados, que cambian solos
+
     // El servidor las llama "Sala 1"; el nombre se traduce aquí. Uno distinto se muestra tal cual.
     static std::string roomLabel(const std::string &name) { return name.rfind("Sala ", 0) == 0 ? tr("Sala ", "Room ") + name.substr(5) : name; }
 
@@ -100,18 +132,21 @@ private:
     }
 
     // Más filas de las que caben: una ventana que sigue al cursor.
-    void show(const std::string &title, const std::vector<std::string> &items, const std::string &help) {
+    void show(const std::string &title, const std::vector<std::string> &items, const std::string &help, Kind kind = Kind::List) {
         const int n = static_cast<int>(items.size()), top = std::clamp(m_cursor - static_cast<int>(kRows) + 1, 0, std::max(n - 1, 0));
+        m_top = top;
         m_screen = {title, m_notice.empty() ? help : m_notice, {items.begin() + top, items.begin() + std::min(n, top + static_cast<int>(kRows))},
-                    std::clamp(m_cursor, 0, std::max(n - 1, 0)) - top};
+                    std::clamp(m_cursor, 0, std::max(n - 1, 0)) - top, kind, top,
+                    std::max(n - top - static_cast<int>(kRows), 0)};
     }
 
     void every(int frames, void (Requests::*f)()) { if ((m_frame - m_since) % frames == 1) (m_r.*f)(); }
 
     bool root(const lobby::View &v, Key k) {
-        move(k, 4);
+        move(k, 5);
         if (k == Key::Back) return false;
-        if (k == Key::Ok && m_cursor == 3) { m_edit = m_name; m_edit.resize(kName, ' '); m_at = 0; go(Page::Name); return true; }
+        if (k == Key::Ok && m_cursor == 3) { m_edit = m_name; m_edit.resize(kName, ' '); m_at = std::min(m_name.size(), kName - 1); go(Page::Name); return true; }
+        if (k == Key::Ok && m_cursor == 4) { m_options = true; return false; }
         if (k == Key::Ok && v.online) {
             const int c = m_cursor;
             if (c == 1) { m_edit.assign(kCode, ' '); m_at = 0; }
@@ -120,9 +155,9 @@ private:
             return true;
         }
         const char *help[] = {tr("Crea una partida y comparte el código con un amigo.", "Create a match and share the code with a friend."), tr("Escribe el código que te pasó tu amigo.", "Enter the code your friend gave you."),
-                              tr("Reta a otro jugador. Solo ves a quienes tienen el mod igual que tú.", "Challenge another player. You only see players with the same mod setting."), tr("Cambia el nombre que ven los demás.", "Change the name others see.")};
-        show("NETWORK", {tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name},
-             v.online || m_cursor == 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
+                              tr("Reta a otro jugador. Solo ves a quienes tienen el mod igual que tú.", "Challenge another player. You only see players with the same mod setting."), tr("Cambia el nombre que ven los demás.", "Change the name others see."), tr("Abre las opciones del juego.", "Open the game options.")};
+        show(tr("MULTIJUGADOR", "MULTIPLAYER"), {tr("Crear partida", "Create match"), tr("Entrar con código", "Enter a code"), tr("Salas públicas", "Public rooms"), tr("Nombre: ", "Name: ") + m_name, tr("Opciones del juego", "Game options")},
+             v.online || m_cursor >= 3 ? help[m_cursor] : v.off ? tr("El online de esta versión de prueba terminó.", "Online play for this test version has ended.") : m_offline);
         return true;
     }
 
@@ -161,7 +196,7 @@ private:
             if (const size_t gap = m_edit.find(' '); gap != std::string::npos) m_at = gap;
             else m_r.useCode(m_edit);
         }
-        show(tr("ENTRAR CON CÓDIGO", "ENTER A CODE"), {spelled()}, tr("Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para entrar.", "Up and down: letter. Left and right: position. Confirm to join."));
+        show(tr("ENTRAR CON CÓDIGO", "ENTER A CODE"), {spelled()}, tr("Toca las letras, o cámbialas con la cruceta. Confirma para entrar.", "Tap the letters, or change them with the d-pad. Confirm to join."), Kind::Code);
     }
 
     void editName(Key k) {
@@ -174,7 +209,7 @@ private:
             m_cursor = 3;
             return;
         }
-        show(tr("MI NOMBRE", "MY NAME"), {spelled()}, tr("Arriba y abajo: letra. Izquierda y derecha: posición. Confirma para guardar.", "Up and down: letter. Left and right: position. Confirm to save."));
+        show(tr("MI NOMBRE", "MY NAME"), {spelled()}, tr("Toca las letras, o cámbialas con la cruceta. Confirma para guardar.", "Tap the letters, or change them with the d-pad. Confirm to save."), Kind::Name);
     }
 
     void rooms(const lobby::View &v, Key k) {
@@ -223,9 +258,9 @@ private:
     std::string m_name, m_offline, m_edit, m_notice;
     Page m_page = Page::Root;
     Screen m_screen;
-    int m_cursor = 0, m_frame = 0, m_since = 0, m_noticeEnd = 0;
+    int m_cursor = 0, m_top = 0, m_frame = 0, m_since = 0, m_noticeEnd = 0;
     size_t m_at = 0;
-    bool m_waiting = false, m_inChallenge = false;
+    bool m_waiting = false, m_inChallenge = false, m_options = false;
 };
 
 }  // namespace pes6::online

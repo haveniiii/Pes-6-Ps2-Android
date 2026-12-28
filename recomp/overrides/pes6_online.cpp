@@ -16,9 +16,14 @@
 #include <string>
 #include <thread>
 
+#if defined(__ANDROID__)
+#include <jni.h>
+#endif
+
 #include "pes6_online_match.h"
 #include "pes6_lang.h"
 #include "pes6_pad_card.h"
+#include "pes6_online_touch.h"
 #include "pes6_online_ui.h"
 #include "ps2_netplay.h"
 #include "ps2_runtime.h"
@@ -31,6 +36,7 @@ constexpr uint32_t kRamMask = 0x01FFFFFFu, kSelectOverlay = 19u, kNetwork = 9u;
 constexpr uint32_t kMainMenu = 0x9333B0u, kPage = 0x931A70u, kBuildSub = 0x932720u, kSubMenu = 0x933180u;
 constexpr uint32_t kResume = 0x3FFFF0u;           // zona de datos del ejecutable: nunca fue una función
 constexpr uint32_t kMainJump = 0x966400u, kOpensSub = 0x933504u;  // tabla de saltos del menú principal y el caso "abre submenú"
+constexpr uint32_t kOptions = 6u;  // la entrada OPTIONS del menú principal
 constexpr uint32_t kPadRepeat = 0x8DC230u, kPadChoice = 0x8DC270u;
 constexpr uint32_t kText = 0x1F08B0u;             // texto por número; los nuestros son kOurs | desplazamiento en el bloque
 constexpr uint32_t kOurs = 0x7E000000u;
@@ -43,6 +49,7 @@ uint32_t g_ra = 0u, g_block = 0u, g_titleAt = 0u;
 int32_t g_result = 0;  // lo que recibe el juego al terminar
 GuestFn g_page = nullptr, g_mainMenu = nullptr, g_buildSub = nullptr, g_subMenu = nullptr, g_text = nullptr;
 bool g_leaving = false;
+int g_toOptions = 0;  // cuadros que quedan para abrir OPTIONS desde el menú principal
 
 uint32_t rd(uint32_t a) { uint32_t v; std::memcpy(&v, g_ram + (a & kRamMask), 4); return v; }
 void wr(uint32_t a, uint32_t v) { std::memcpy(g_ram + (a & kRamMask), &v, 4); }
@@ -82,6 +89,7 @@ void resume(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     SET_GPR_U32(ctx, 31, g_ra);
     if (g_leaving) {  // el juego hace el resto: suena, borra la lista y vuelve al menú principal
         g_leaving = false;
+        wr(kPadChoice, 2u);  // salir con un toque, o por "Opciones del juego", no deja un "volver" apretado en el mando
         ctx->pc = kSubMenu;
         g_subMenu(rdram, ctx, runtime);
         return;
@@ -117,6 +125,10 @@ struct Net final : Requests {
 } g_net;
 std::unique_ptr<Ui> g_ui;
 Screen g_shown;
+Touch g_touch;
+Stats g_stats;
+
+void loadStats() { std::ifstream in(file("estadisticas.txt")); g_stats = total(readPlayed(in)); }
 
 // Partido en curso o recién terminado: el juego queda en pausa mientras corre el otro proceso, así que el cuadro que sigue al
 // de abrirlo ya es la vuelta.
@@ -147,6 +159,7 @@ void connect() {
     if (name.empty()) name = tr("JUGADOR ", "PLAYER ") + std::to_string(std::random_device{}() % 900u + 100u);
     g_ui = std::make_unique<Ui>(g_net, name, tr("Revisando el disco del juego...", "Checking the game disc..."));
     g_joined = false;
+    loadStats();
     join();
 }
 
@@ -156,6 +169,7 @@ void disconnect() {
         std::thread([c = std::move(g_net.c)] {}).detach();  // cerrar puede esperar al DNS
     }
     g_ui.reset();
+    g_touch.publish("");
 }
 
 // Lo que ven las páginas. false: todavía volviendo de un partido, la pantalla queda como está.
@@ -163,6 +177,7 @@ bool look(lobby::View &v) {
     if (g_match.open) {
         g_match.open = false;
         g_match.back = 1;
+        loadStats();
         g_net.c = client(g_ui->name(), g_match.link.localPort, g_match.link.token);
         g_ui->notice(outcome(g_match.rival));
     }
@@ -262,8 +277,16 @@ bool ours(uint8_t *rdram, R5900Context *ctx, uint32_t entry) {
 
 void mainMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     g_ram = rdram;
+    g_ctx = ctx;
     leaveMatch(*runtime);
-    if (ctx->pc == kMainMenu && rd(0x930004u) == kSelectOverlay) wr(kMainJump + kNetwork * 4u, kOpensSub);
+    if (ctx->pc == kMainMenu && rd(0x930004u) == kSelectOverlay) {
+        wr(kMainJump + kNetwork * 4u, kOpensSub);
+        if (g_toOptions > 0) {  // el cursor en OPTIONS y su X, hasta que el menú la acepta
+            --g_toOptions;
+            wr(gp(-0x58E4), kOptions);
+            wr(kPadChoice, 1u);
+        }
+    }
     g_mainMenu(rdram, ctx, runtime);
 }
 
@@ -292,6 +315,7 @@ void pageHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 }
 
 void buildSubHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
+    g_toOptions = 0;
     if (!ours(rdram, ctx, kBuildSub)) return g_buildSub(rdram, ctx, runtime);
     connect();
     g_ui->step({}, Key::None);
@@ -301,7 +325,8 @@ void buildSubHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
 void subMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
     leaveMatch(*runtime);
     if (!ours(rdram, ctx, kSubMenu) || !g_ui || g_block == 0u) return g_subMenu(rdram, ctx, runtime);
-    const Key k = pressed();
+    Key k = pressed();
+    if (k == Key::None) k = apply(*g_ui, g_touch.pop());
     lobby::View v;
     if (!look(v)) {
         setReturnS32(ctx, 0);
@@ -309,10 +334,12 @@ void subMenuHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) {
         return;
     }
     if (!g_ui->step(v, k)) {
+        if (g_ui->wantsOptions()) g_toOptions = 120;
         disconnect();
         return begin(0, leave(), rdram, ctx, runtime);
     }
     const Screen &want = g_ui->screen();
+    g_touch.publish(Touch::describe(want, g_ui->name(), g_stats));
     const uint32_t sound = k == Key::Ok ? 0x84028400u : k == Key::Back ? 0x84008401u : k != Key::None && want != g_shown ? 0x8400F802u : 0u;
     if (sound == 0u && want == g_shown) {
         setReturnS32(ctx, 0);
@@ -389,3 +416,20 @@ void install(PS2Runtime &runtime) {
 }
 
 }  // namespace pes6::online
+
+#if defined(__ANDROID__)
+// Multijugador.java
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeShown(JNIEnv *env, jclass) {
+    const std::string s = pes6::online::g_touch.shown();  // bytes y no String: NewStringUTF exige UTF-8 modificado
+    const jbyteArray out = env->NewByteArray(static_cast<jsize>(s.size()));
+    if (out) env->SetByteArrayRegion(out, 0, static_cast<jsize>(s.size()), reinterpret_cast<const jbyte *>(s.data()));
+    return out;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_ps2recomp_pes6_Multijugador_nativeTap(JNIEnv *env, jclass, jint what, jint row, jbyteArray text) {
+    if (what <= pes6::online::Tap::None || what > pes6::online::Tap::Scroll) return;
+    std::string s(static_cast<size_t>(env->GetArrayLength(text)), '\0');
+    env->GetByteArrayRegion(text, 0, static_cast<jsize>(s.size()), reinterpret_cast<jbyte *>(s.data()));
+    pes6::online::g_touch.push({static_cast<pes6::online::Tap::What>(what), row, std::move(s)});
+}
+#endif

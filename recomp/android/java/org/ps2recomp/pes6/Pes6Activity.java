@@ -91,6 +91,8 @@ public class Pes6Activity extends SDLActivity {
             addContentView(overlay, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        if (!(this instanceof MatchActivity))  // sobre los controles; solo se ve con el menú online abierto
+            addContentView(new Multijugador(this), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     /** SDL pide su propia orientación al crear la ventana, y con el giro bloqueado en el teléfono deja una sola. Vale la del manifiesto. */

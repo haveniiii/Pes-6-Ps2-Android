@@ -215,3 +215,14 @@ Cuando haya equipos o jugadores modificados fuera de la ISO, esos datos deben en
   las comparaciones. Falta repetirlo entre teléfonos y por redes distintas.
 - START no pide pausa en los 90 cuadros siguientes a una escena: ahí era para saltarla.
 - En Android hay un icono pequeño: arriba mientras está pedida; abajo, con los segundos y las que quedan, mientras dura o mientras se espera al rival. En el Mac solo queda en el registro.
+
+## Multijugador táctil (desde el 28-12-2026)
+
+- El menú se llama Multijugador. En Android lo tapa una pantalla propia (`Multijugador.java`) que se toca directo; debajo, el juego sigue manejando la suya,
+  y el mando entra por ahí. `pes6_online_touch.h` lleva lo que se muestra y trae lo que se toca. En el Mac se ve la lista del juego.
+- Un toque lleva el nombre de la fila, sin el ping: si la lista cambió mientras se tocaba, no se elige a otro.
+- "Opciones del juego" sale del online y abre OPTIONS del menú principal. **Falta probarlo en vivo**, igual que volver con un toque: se escribe el botón
+  en `0x8DC270`.
+- Estadísticas: `estadisticas.txt`, una línea por partido (`G 2 1 NICO`). El resultado va aparte de los goles: un partido ganado por penales es G y los
+  goles de la tanda no se suman. Los cortes no cuentan. **Falta escribir la línea al terminar**, que depende de reconocer el menú del final.
+- Menú del final: `pes6_online_end.h` tiene las reglas de la revancha de a dos. **Falta conectarlo.**
