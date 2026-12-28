@@ -36,6 +36,7 @@ class Screen:
                 box = None
         around = [(t, b) for t, b in texts for g in glows if g[0] <= b[0] + 2 and b[1] <= g[1] + 2 and g[2] <= b[2] and b[3] <= g[3]]
         self.marked = around[-1][0] if around else ""
+        self.at = ((around[-1][1][0] + around[-1][1][1]) / 2, (around[-1][1][2] + around[-1][1][3]) / 2) if around else None  # hay textos repetidos, como "Yes"
         self.title = next((t for t, b in texts if b[3] < 66), "")
         self.help = next((t for t, b in texts if b[2] > 410 and len(t) > 12), "")
         self.options, self.notes = {}, []

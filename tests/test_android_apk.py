@@ -89,11 +89,11 @@ def test_con_mod_y_sin_iso(repo):
     (repo.build / "clave-personal.txt").write_text("b" * 32)
     code, out = repo("--mod", **env)
     assert code == 0, out
-    assert [p.name for p in repo.out.glob("*.apk")] == ["pes6-2026.apk"]
-    z = zipfile.ZipFile(repo.out / "pes6-2026.apk")
+    assert [p.name for p in repo.out.glob("*.apk")] == ["Pes6-26.apk"]
+    z = zipfile.ZipFile(repo.out / "Pes6-26.apk")
     assert z.read("assets/pes6-2026.zip") == Path(repo.mod).read_bytes() and z.getinfo("assets/pes6-2026.zip").compress_type == zipfile.ZIP_STORED
     assert not any(n.lower().endswith(".iso") for n in z.namelist()) and z.read("assets/clave.txt") == b"a" * 32
-    assert 'label="Pes2026"' in z.read("m.xml").decode()
+    assert 'label="Pes6 26"' in z.read("m.xml").decode()
 
 
 @pytest.mark.parametrize("colado", ["registros.ISO", "registros.zip"])
@@ -127,7 +127,7 @@ def test_personal(repo):
     assert code == 0, out
     z = zipfile.ZipFile(repo.out / "pes6-PERSONAL.apk")
     assert z.read("assets/pes6-2026.zip") == Path(repo.mod).read_bytes() and z.read("assets/pes6.iso") == b"disco" * 1000
-    assert 'label="Pes2026"' in z.read("m.xml").decode() and "PERSONAL" not in z.read("m.xml").decode()
+    assert 'label="Pes6 26"' in z.read("m.xml").decode() and "PERSONAL" not in z.read("m.xml").decode()
     icon = "mipmap-xxxhdpi/icono_fondo.png"
     assert (repo.out / "stage/res" / icon).read_bytes() == (ROOT / "recomp/android/res-2026" / icon).read_bytes()
     code, out = repo()  # la siguiente APK normal no hereda la ISO

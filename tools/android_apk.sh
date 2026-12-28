@@ -1,7 +1,7 @@
 #!/bin/bash
 # Empaqueta build-android/cmake/libmain.so en un APK sin Gradle (SDK: build-tools 35, platform 35).
 #   tools/android_apk.sh [--install]              pes6.apk; con PES6_CLAVE, pes6-grupo.apk (docs/apk-de-prueba.md)
-#   tools/android_apk.sh --mod [--install]        pes6-2026.apk: la del grupo (PES6_CLAVE) con el mod (PES6_MOD) dentro y sin la ISO
+#   tools/android_apk.sh --mod [--install]        Pes6-26.apk: la del grupo (PES6_CLAVE) con el mod (PES6_MOD) dentro y sin la ISO
 #   tools/android_apk.sh --personal [--install]   pes6-PERSONAL.apk con la ISO dentro, y el mod si se da PES6_MOD: no se comparte ni se sube
 #                                                 (docs/apk-personal.md)
 # Requiere antes: SDL3 compilado en build-android/deps/sdl-install y `cmake --build build-android/cmake --target pes6`.
@@ -29,14 +29,14 @@ if [ -n "$PERSONAL" ]; then
     [ -f "$CLAVE" ] || { echo "PARADA: falta $CLAVE"; exit 1; }
     ! cmp -s "$CLAVE" "$ROOT/build-android/clave.txt" || { echo "PARADA: la clave personal es la del grupo"; exit 1; }
     [ -f "${PES6_ISO:-}" ] || { echo "PARADA: PES6_ISO debe ser la ruta de la ISO"; exit 1; }
-    if [ -n "${PES6_MOD:-}" ]; then LABEL=Pes2026
+    if [ -n "${PES6_MOD:-}" ]; then LABEL="Pes6 26"
     else echo "AVISO: sin PES6_MOD, esta APK no lleva el mod"; fi
     [ "$(wc -c < "$PES6_ISO")" -lt 4000000000 ] || { echo "PARADA: la ISO no cabe en una APK (tope de 4 GB)"; exit 1; }
 elif [ -n "${PES6_ISO:-}" ]; then echo "PARADA: la ISO solo va en la APK --personal"; exit 1
 elif [ -n "$CONMOD" ]; then
     [ -n "${PES6_MOD:-}" ] && [ -f "$CLAVE" ] || { echo "PARADA: --mod necesita PES6_MOD y PES6_CLAVE"; exit 1; }
     ! cmp -s "$CLAVE" "$ROOT/build-android/clave-personal.txt" || { echo "PARADA: la clave personal no va en una APK que se comparte"; exit 1; }
-    APK=$OUT/pes6-2026.apk LABEL=Pes2026
+    APK=$OUT/Pes6-26.apk LABEL="Pes6 26"
 elif [ -n "${PES6_MOD:-}" ]; then echo "PARADA: el mod solo va con --mod o --personal"; exit 1
 elif [ -n "$CLAVE" ]; then APK=$OUT/pes6-grupo.apk
 fi

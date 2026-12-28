@@ -5,7 +5,7 @@ cada persona usa su propia copia. La app no trae el juego ni indica de dónde sa
 
     PES6_CLAVE=build-android/clave.txt PES6_AVISO=1 tools/android_apk.sh
 
-Con el mod 2026 dentro, para el release del repo privado (sale `pes6-2026.apk`, "Pes2026" en el teléfono; tampoco lleva la ISO):
+Con el mod 2026 dentro, para el release del repo privado (sale `Pes6-26.apk`, "Pes6 26" en el teléfono; tampoco lleva la ISO):
 
     PES6_CLAVE=build-android/clave.txt PES6_AVISO=1 PES6_MOD=<ruta del .zip> tools/android_apk.sh --mod
 
